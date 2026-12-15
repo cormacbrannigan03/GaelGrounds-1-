@@ -66,7 +66,10 @@ final class ProximityCheckInService: NSObject, ObservableObject, CLLocationManag
 
             let nearest = matches
                 .compactMap { match -> (match: Match, ground: Ground, distance: CLLocationDistance)? in
-                    guard let groundId = match.groundId,
+                    // Only offer it once the match is under way -- check-in
+                    // opens at throw-in (and the database refuses it before).
+                    guard let playedAt = match.playedAt, playedAt <= Date(),
+                          let groundId = match.groundId,
                           let ground = groundById[groundId],
                           !attendedMatchIds.contains(match.id),
                           !handledMatchIds.contains(match.id)

@@ -2044,3 +2044,8 @@ label {
 .leaderboard-quiz-note {
   margin-top: 0;
 }
+
+.checkin-not-open {
+  cursor: default;
+  opacity: 0.8;
+}

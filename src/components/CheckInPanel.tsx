@@ -38,6 +38,20 @@ export default function CheckInPanel({
   // since the same RLS policy also gates user_match_attendance inserts.
   const [blocked, setBlocked] = useState(false)
 
+  // Check-in means "I was there": it opens at throw-in (live at the ground)
+  // and stays open afterwards, never before. Enforced server-side by the
+  // "check-in opens at throw-in" RLS policy; this just swaps the button for
+  // an explanation, and flips it open on its own if the page is left open
+  // across throw-in.
+  const throwInMs = matchPlayedAt ? new Date(matchPlayedAt).getTime() : null
+  const [now, setNow] = useState(() => Date.now())
+  const notStartedYet = throwInMs === null || now < throwInMs
+  useEffect(() => {
+    if (throwInMs === null || Date.now() >= throwInMs) return
+    const id = window.setInterval(() => setNow(Date.now()), 15_000)
+    return () => window.clearInterval(id)
+  }, [throwInMs])
+
   useEffect(() => {
     if (!user || myAttendanceId) {
       setBlocked(false)
@@ -163,7 +177,13 @@ export default function CheckInPanel({
       <div className="checkin-header">
         <div>
           <h3>{isPast ? 'Who was there' : "Who's here"}</h3>
-          <p className="muted">{isPast ? 'Check in any time, even after the final whistle' : 'Updates live as fans check in'}</p>
+          <p className="muted">
+            {notStartedYet
+              ? 'Check-in opens at throw-in — check in live at the ground or any time after the game'
+              : isPast
+                ? 'Check in any time, even after the final whistle'
+                : 'Updates live as fans check in'}
+          </p>
         </div>
         {user &&
           !loading &&
@@ -171,6 +191,19 @@ export default function CheckInPanel({
             <button className="btn btn-outline" disabled={busy} onClick={handleCheckOut}>
               ✓ {isPast ? 'Logged as attended' : 'Checked in'} — tap to undo
             </button>
+          ) : notStartedYet ? (
+            <span className="btn btn-outline btn-sm checkin-not-open" aria-disabled="true">
+              🔒{' '}
+              {throwInMs === null
+                ? 'Opens at throw-in'
+                : `Opens at throw-in · ${new Date(throwInMs).toLocaleString('en-IE', {
+                    weekday: 'short',
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}`}
+            </span>
           ) : blocked ? (
             <Link to="/premium" className="btn btn-gold btn-sm">
               🔒 Upgrade to log this match
@@ -182,7 +215,7 @@ export default function CheckInPanel({
           ))}
       </div>
 
-      {blocked && !myAttendanceId && (
+      {blocked && !myAttendanceId && !notStartedYet && (
         <p className="muted small">
           You've reached the free plan's 10-match limit, or this match is from before 2019 — Premium unlocks unlimited
           check-ins and full history.
@@ -197,7 +230,9 @@ export default function CheckInPanel({
       {loading ? (
         <p className="muted">Loading attendees…</p>
       ) : attendees.length === 0 ? (
-        <p className="muted">No one's checked in yet — be the first!</p>
+        <p className="muted">
+          {notStartedYet ? 'No check-ins yet — the match hasn’t started.' : "No one's checked in yet — be the first!"}
+        </p>
       ) : (
         <ul className="attendee-list">
           {attendees.map((a) => (
