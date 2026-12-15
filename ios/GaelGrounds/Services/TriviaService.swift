@@ -109,6 +109,28 @@ enum TriviaService {
         return max(0, Int(next.timeIntervalSince(now)))
     }
 
+    static let shareURL = "https://app.gaelgrounds.ie"
+
+    /// Wordle-style share text: one square per question, no answers given
+    /// away. Kept identical to buildShareText() in src/lib/trivia.ts.
+    ///
+    ///     GaelGrounds Daily Trivia · 15 Dec
+    ///     🟩🟥🟩🟩🟩 4/5
+    ///     Think you can beat me? https://app.gaelgrounds.ie
+    static func shareText(quizDate: String, results: [Bool], score: Int, total: Int) -> String {
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.timeZone = TimeZone(identifier: "UTC")
+        parser.dateFormat = "yyyy-MM-dd"
+        let label = DateFormatter()
+        label.locale = Locale(identifier: "en_IE")
+        label.timeZone = TimeZone(identifier: "UTC")
+        label.dateFormat = "d MMM"
+        let dateLabel = parser.date(from: quizDate).map(label.string(from:)) ?? quizDate
+        let squares = results.map { $0 ? "🟩" : "🟥" }.joined()
+        return "GaelGrounds Daily Trivia · \(dateLabel)\n\(squares) \(score)/\(total)\nThink you can beat me? \(shareURL)"
+    }
+
     static func countdownText(_ seconds: Int) -> String {
         let h = seconds / 3600
         let m = (seconds % 3600) / 60

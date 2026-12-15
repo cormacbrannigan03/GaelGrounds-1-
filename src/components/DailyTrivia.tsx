@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import ConfettiOverlay from './ConfettiOverlay'
 import {
   AlreadyPlayedError,
   TRIVIA_CATEGORY_LABELS,
+  buildShareText,
   fetchDailyTrivia,
   formatCountdown,
   secondsUntilNextQuiz,
@@ -28,6 +30,10 @@ export default function DailyTrivia() {
   const [answers, setAnswers] = useState<number[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [countdown, setCountdown] = useState(() => secondsUntilNextQuiz())
+  // True only right after finishing in this visit -- drives the confetti,
+  // which shouldn't replay every time the home page is reopened.
+  const [justFinished, setJustFinished] = useState(false)
+  const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -75,6 +81,7 @@ export default function DailyTrivia() {
         questions: quiz.questions.map((q, i) => ({ ...q, correct_index: result.correct[i] })),
         attempt: { answers: result.answers, score: result.score, total: result.total },
       })
+      setJustFinished(true)
     } catch (e) {
       if (e instanceof AlreadyPlayedError) {
         await load()
@@ -127,12 +134,46 @@ export default function DailyTrivia() {
     )
   }
 
-  // Already played today: score + full review.
+  // Already played today: congratulations, score, share, full review.
   if (quiz.attempt) {
     const { score, total, answers: given } = quiz.attempt
+    const results = quiz.questions.map((q, i) => given[i] === q.correct_index)
+    const shareText = buildShareText(quiz.quiz_date, results, score, total)
+    const reduceMotion =
+      typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+    async function share() {
+      try {
+        if (navigator.share) {
+          await navigator.share({ text: shareText })
+          return
+        }
+      } catch (e) {
+        // User closed the share sheet -- not an error worth showing.
+        if (e instanceof DOMException && e.name === 'AbortError') return
+      }
+      try {
+        await navigator.clipboard.writeText(shareText)
+        setShareStatus('copied')
+      } catch {
+        setShareStatus('failed')
+      }
+      window.setTimeout(() => setShareStatus('idle'), 2500)
+    }
+
     return (
       <section className="trivia-card">
+        {justFinished && !reduceMotion && <ConfettiOverlay colors={['#d9a441', '#14603f']} />}
         {header}
+        <div className="trivia-congrats">
+          <span className="trivia-congrats-emoji" aria-hidden="true">
+            🎉
+          </span>
+          <span>
+            <strong>Congratulations!</strong>
+            <span className="muted small trivia-next">You've completed today's Daily Trivia.</span>
+          </span>
+        </div>
         <div className="trivia-score">
           <span className="trivia-score-value">
             {score}/{total}
@@ -141,6 +182,18 @@ export default function DailyTrivia() {
             <strong>{scoreMessage(score, total)}</strong>
             <span className="muted small trivia-next">Next quiz in {formatCountdown(countdown)}</span>
           </span>
+        </div>
+        <div className="trivia-share">
+          <span className="trivia-share-squares" aria-label={`${score} out of ${total} correct`}>
+            {results.map((right) => (right ? '🟩' : '🟥')).join('')}
+          </span>
+          <button className="btn btn-primary" onClick={share}>
+            📤 Share your score
+          </button>
+          {shareStatus === 'copied' && <span className="small trivia-share-status">Copied — paste it anywhere!</span>}
+          {shareStatus === 'failed' && (
+            <span className="small error-text trivia-share-status">Couldn't copy — try again.</span>
+          )}
         </div>
         <ol className="trivia-review">
           {quiz.questions.map((q, i) => {
