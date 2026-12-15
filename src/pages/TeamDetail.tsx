@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import MatchCard, { type MatchCardData } from '../components/MatchCard'
-import { SPORT_LABELS, SPORT_ICONS, isLive, isUpcoming } from '../lib/format'
+import { SPORT_LABELS, SPORT_ICONS, fixtureSortTime, isLive, isUpcomingFixture } from '../lib/format'
 import type { Enums } from '../lib/database.types'
 
 type TeamRow = {
@@ -16,6 +16,7 @@ type MatchRow = {
   id: string
   competition: string | null
   played_at: string | null
+  match_date: string | null
   home_score: string | null
   away_score: string | null
   ground_id: string | null
@@ -53,7 +54,7 @@ export default function TeamDetail() {
 
       const { data: matchRows } = await supabase
         .from('matches')
-        .select('id, competition, played_at, home_score, away_score, ground_id, home_county_team_id, away_county_team_id')
+        .select('id, competition, played_at, match_date, home_score, away_score, ground_id, home_county_team_id, away_county_team_id')
         .or(`home_county_team_id.eq.${teamId},away_county_team_id.eq.${teamId}`)
         .order('played_at', { ascending: false })
         .limit(40)
@@ -93,6 +94,7 @@ export default function TeamDetail() {
           id: m.id,
           competition: m.competition,
           played_at: m.played_at,
+          match_date: m.match_date,
           home_score: m.home_score,
           away_score: m.away_score,
           homeName: homeCounty?.name ?? 'TBC',
@@ -117,7 +119,7 @@ export default function TeamDetail() {
             matchRows
               .filter((m: MatchRow) => {
                 const hasScore = Boolean(m.home_score && m.away_score)
-                return !hasScore && m.played_at && isUpcoming(m.played_at, hasScore)
+                return isUpcomingFixture(m.played_at, m.match_date, hasScore)
               })
               .map((m: MatchRow) => m.ground_id)
               .filter(Boolean),
@@ -137,11 +139,14 @@ export default function TeamDetail() {
 
   const upcoming = useMemo(
     () =>
-      matches.filter((m) => {
-        const hasScore = Boolean(m.home_score && m.away_score)
-        if (hasScore || !m.played_at) return false
-        return isUpcoming(m.played_at, hasScore) || isLive(m.played_at, hasScore)
-      }),
+      matches
+        .filter((m) => {
+          const hasScore = Boolean(m.home_score && m.away_score)
+          if (hasScore) return false
+          if (m.played_at && isLive(m.played_at, hasScore)) return true
+          return isUpcomingFixture(m.played_at, m.match_date, hasScore)
+        })
+        .sort((a, b) => fixtureSortTime(a.played_at, a.match_date) - fixtureSortTime(b.played_at, b.match_date)),
     [matches],
   )
 
@@ -149,8 +154,9 @@ export default function TeamDetail() {
     () =>
       matches.filter((m) => {
         const hasScore = Boolean(m.home_score && m.away_score)
-        if (hasScore || !m.played_at) return true
-        return !isUpcoming(m.played_at, hasScore) && !isLive(m.played_at, hasScore)
+        if (hasScore) return true
+        if (m.played_at && isLive(m.played_at, hasScore)) return false
+        return !isUpcomingFixture(m.played_at, m.match_date, hasScore)
       }),
     [matches],
   )

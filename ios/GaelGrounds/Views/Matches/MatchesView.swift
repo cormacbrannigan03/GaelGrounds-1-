@@ -70,12 +70,12 @@ struct MatchesView: View {
 
     private var upcomingList: [MatchSummary] {
         filteredMatches.filter { $0.isUpcoming || $0.isLive }
-            .sorted { ($0.playedAt ?? .distantFuture) < ($1.playedAt ?? .distantFuture) }
+            .sorted { ($0.sortDate ?? .distantFuture) < ($1.sortDate ?? .distantFuture) }
     }
 
     private var fixturesList: [MatchSummary] {
         filteredMatches.filter { $0.isUpcoming || $0.isLive }
-            .sorted { ($0.playedAt ?? .distantFuture) < ($1.playedAt ?? .distantFuture) }
+            .sorted { ($0.sortDate ?? .distantFuture) < ($1.sortDate ?? .distantFuture) }
     }
 
     private var yearGroups: [(year: Int, months: [(month: Int, matches: [MatchSummary])])] {
@@ -104,7 +104,7 @@ struct MatchesView: View {
 
     private var undatedResults: [MatchSummary] {
         filteredMatches
-            .filter { $0.playedAt == nil }
+            .filter { $0.playedAt == nil && $0.isPast }
             .sorted {
                 ($0.competition ?? "", $0.homeName, $0.awayName)
                     < ($1.competition ?? "", $1.homeName, $1.awayName)

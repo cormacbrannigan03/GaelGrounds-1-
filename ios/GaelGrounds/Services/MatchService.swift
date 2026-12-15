@@ -18,6 +18,10 @@ enum MatchService {
                 .from("matches")
                 .select()
                 .order("played_at", ascending: false)
+                // id as a tiebreaker: many matches share a throw-in time,
+                // so without a unique ordering a row could land on two
+                // pages or on none.
+                .order("id", ascending: true)
                 .range(from: from, to: from + pageSize - 1)
                 .execute()
                 .value
@@ -35,7 +39,10 @@ enum MatchService {
         let cutoff = Date().addingTimeInterval(-sinceHoursAgo * 60 * 60)
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
-        return try await Supa.client
+        // Timed fixtures, plus ones announced for a day whose throw-in time
+        // isn't published yet (played_at null, match_date set) -- merged and
+        // re-sorted so a "Time TBC" game still slots in on its own day.
+        async let timed: [Match] = Supa.client
             .from("matches")
             .select()
             .gte("played_at", value: formatter.string(from: cutoff))
@@ -43,6 +50,30 @@ enum MatchService {
             .limit(6)
             .execute()
             .value
+        async let timeTBC: [Match] = Supa.client
+            .from("matches")
+            .select()
+            .is("played_at", value: nil)
+            .gte("match_date", value: irishToday())
+            .order("match_date", ascending: true)
+            .limit(6)
+            .execute()
+            .value
+        let merged = try await timed + timeTBC
+        return Array(
+            merged
+                .sorted { ($0.sortDate ?? .distantFuture) < ($1.sortDate ?? .distantFuture) }
+                .prefix(6)
+        )
+    }
+
+    /// Today's date in Ireland as 'YYYY-MM-DD' (fixture days are Irish calendar days).
+    private static func irishToday() -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Europe/Dublin")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
     }
 
     /// All matches scheduled for today (device-local calendar day) that have
@@ -144,6 +175,7 @@ enum MatchService {
                 id: match.id,
                 competition: match.competition,
                 playedAt: match.playedAt,
+                matchDate: match.matchDate,
                 homeScore: match.homeScore,
                 awayScore: match.awayScore,
                 homeName: home,

@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
-import { formatMatchDate, hexToRgbTriplet, isLive, isUpcoming, type CountyColours } from '../lib/format'
+import { formatFixtureWhen, hexToRgbTriplet, isLive, isUpcomingFixture, type CountyColours } from '../lib/format'
 
 export type MatchCardData = {
   id: string
   competition: string | null
   played_at: string | null
+  /** Fixture day; on its own (played_at null) it means the throw-in time is TBC. */
+  match_date?: string | null
   home_score: string | null
   away_score: string | null
   homeName: string
@@ -31,7 +33,7 @@ function sideWash(colours: CountyColours | null | undefined, direction: 'right' 
 export default function MatchCard({ match }: { match: MatchCardData }) {
   const hasScore = Boolean(match.home_score && match.away_score)
   const live = match.played_at ? isLive(match.played_at, hasScore) : false
-  const upcoming = match.played_at ? isUpcoming(match.played_at, hasScore) : false
+  const upcoming = isUpcomingFixture(match.played_at, match.match_date, hasScore)
 
   const washLayers = [sideWash(match.homeColours, 'right'), sideWash(match.awayColours, 'left')].filter(
     (layer): layer is string => layer !== null,
@@ -51,7 +53,7 @@ export default function MatchCard({ match }: { match: MatchCardData }) {
         <span className="team-name">{match.awayName}</span>
       </div>
       <div className="match-card-meta">
-        <span>{match.played_at ? formatMatchDate(match.played_at) : 'Date to be confirmed'}</span>
+        <span>{formatFixtureWhen(match.played_at, match.match_date)}</span>
         {match.groundName && <span>· {match.groundName}</span>}
         {typeof match.attendeeCount === 'number' && (
           <span className="attendee-pill">👥 {match.attendeeCount} checked in</span>

@@ -5,13 +5,14 @@ import CheckInPanel from '../components/CheckInPanel'
 import ConfettiOverlay from '../components/ConfettiOverlay'
 import ReportMatchIssue from '../components/ReportMatchIssue'
 import { useCountyPageBackground } from '../hooks/useCountyPageBackground'
-import { formatMatchDate, isFinalMatch, isLive, winnerName } from '../lib/format'
+import { formatFixtureWhen, isFinalMatch, isLive, winnerName } from '../lib/format'
 
 type Match = {
   id: string
   competition: string | null
   round: string | null
   played_at: string | null
+  match_date: string | null
   home_score: string | null
   away_score: string | null
   ground_id: string | null
@@ -41,7 +42,7 @@ export default function MatchDetail() {
       const { data: m } = await supabase
         .from('matches')
         .select(
-          'id, competition, round, played_at, home_score, away_score, ground_id, home_county_team_id, away_county_team_id',
+          'id, competition, round, played_at, match_date, home_score, away_score, ground_id, home_county_team_id, away_county_team_id',
         )
         .eq('id', id!)
         .single()
@@ -130,7 +131,9 @@ export default function MatchDetail() {
             {match.home_score} – {match.away_score}
           </p>
         )}
-        {match.played_at && <p className="muted">{formatMatchDate(match.played_at)}</p>}
+        {(match.played_at || match.match_date) && (
+          <p className="muted">{formatFixtureWhen(match.played_at, match.match_date)}</p>
+        )}
         {ground && (
           <p className="muted">
             📍 <Link to={`/grounds/${ground.id}`}>{ground.name}</Link>

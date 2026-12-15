@@ -14,6 +14,8 @@ struct Match: Codable, Identifiable, Hashable {
     let homeScore: String?
     let awayScore: String?
     let createdAt: Date?
+    /// Fixture day. On its own (playedAt nil) it means the throw-in time is TBC.
+    let matchDate: Date?
 
     var hasScore: Bool {
         homeScore != nil && awayScore != nil
@@ -27,14 +29,20 @@ struct Match: Codable, Identifiable, Hashable {
     }
 
     var isUpcoming: Bool {
-        guard !hasScore, let playedAt else { return false }
-        return playedAt > Date()
+        guard !hasScore else { return false }
+        if let playedAt { return playedAt > Date() }
+        if let matchDate { return !FixtureTiming.dayHasEnded(matchDate) }
+        return false
     }
+
+    var sortDate: Date? { FixtureTiming.sortDate(playedAt: playedAt, matchDate: matchDate) }
 
     /// True once the fixture is in the past (whether or not a score was recorded) —
     /// used to switch check-in copy to "log that you were there" language.
     var isPast: Bool {
-        guard let playedAt else { return hasScore }
-        return hasScore || (!isLive && playedAt < Date())
+        if hasScore { return true }
+        if let playedAt { return !isLive && playedAt < Date() }
+        if let matchDate { return FixtureTiming.dayHasEnded(matchDate) }
+        return false
     }
 }

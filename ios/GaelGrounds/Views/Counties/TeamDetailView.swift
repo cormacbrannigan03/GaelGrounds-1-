@@ -120,6 +120,7 @@ struct TeamDetailView: View {
             let matches = try await MatchService.fetchMatches(forTeamId: team.id)
             let summaries = try await MatchService.resolveSummaries(matches)
             upcoming = summaries.filter { $0.isUpcoming || $0.isLive }
+                .sorted { ($0.sortDate ?? .distantFuture) < ($1.sortDate ?? .distantFuture) }
             results  = summaries.filter { $0.isPast }
             let groundIds = Array(Set(upcoming.compactMap(\.groundId)))
             if !groundIds.isEmpty {

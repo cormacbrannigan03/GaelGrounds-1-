@@ -50,7 +50,7 @@ struct MatchCardView: View {
                 }
 
                 HStack(spacing: 6) {
-                    Text(match.playedAt.map(Formatting.matchDate) ?? "Date unavailable")
+                    Text(match.whenText)
                     if let groundName = match.groundName {
                         Text("· \(groundName)")
                     }

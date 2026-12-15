@@ -6,6 +6,8 @@ struct MatchSummary: Identifiable, Hashable {
     let id: UUID
     let competition: String?
     let playedAt: Date?
+    /// Fixture day. On its own (playedAt nil) it means the throw-in time is TBC.
+    let matchDate: Date?
     let homeScore: String?
     let awayScore: String?
     let homeName: String
@@ -25,14 +27,24 @@ struct MatchSummary: Identifiable, Hashable {
     }
 
     var isUpcoming: Bool {
-        guard !hasScore, let playedAt else { return false }
-        return playedAt > Date()
+        guard !hasScore else { return false }
+        if let playedAt { return playedAt > Date() }
+        if let matchDate { return !FixtureTiming.dayHasEnded(matchDate) }
+        return false
     }
 
     var isPast: Bool {
-        guard let playedAt else { return true }
-        return hasScore || (!isLive && playedAt < Date())
+        if hasScore { return true }
+        if let playedAt { return !isLive && playedAt < Date() }
+        if let matchDate { return FixtureTiming.dayHasEnded(matchDate) }
+        return true
     }
+
+    /// Throw-in, or the end of the fixture's day when the time is TBC.
+    var sortDate: Date? { FixtureTiming.sortDate(playedAt: playedAt, matchDate: matchDate) }
+
+    /// "Sat 23 Jan 2027, 14:00", or "Sat 23 Jan 2027 · Time TBC".
+    var whenText: String { FixtureTiming.whenText(playedAt: playedAt, matchDate: matchDate) }
 
     var isFinal: Bool {
         let text = "\(competition ?? "") \(round ?? "")".lowercased()
