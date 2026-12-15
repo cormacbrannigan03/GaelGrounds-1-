@@ -10,6 +10,10 @@ private struct Visitor: Identifiable, Hashable {
     let notes: String?
 }
 
+// Visits here are logged only as a side effect of checking in to a match
+// played at this ground (see the `log_ground_visit_after_match_attendance`
+// trigger) -- this panel is read-only / photos-only, with no way to create a
+// standalone visit. Check in via the match view instead.
 struct GroundCheckInPanel: View {
     let groundId: UUID
 
@@ -17,10 +21,7 @@ struct GroundCheckInPanel: View {
 
     @State private var visitors: [Visitor] = []
     @State private var myVisitId: UUID?
-    @State private var notes = ""
     @State private var isLoading = true
-    @State private var isBusy = false
-    @State private var unlockedTitles: [String]?
     @State private var realtimeTask: Task<Void, Never>?
     @State private var channel: RealtimeChannelV2?
 
@@ -37,30 +38,8 @@ struct GroundCheckInPanel: View {
                 Text("Updates live as fans check in").font(.caption).foregroundStyle(.secondary)
             }
 
-            if auth.isSignedIn {
-                if let myVisitId {
-                    Button {
-                        Task { await undo(myVisitId) }
-                    } label: {
-                        Text("✓ Checked in — undo")
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(isBusy)
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        TextField("Add a note (optional) — e.g. \"Here for the Munster final\"", text: $notes)
-                            .textFieldStyle(.roundedBorder)
-                        Button {
-                            Task { await checkIn() }
-                        } label: {
-                            Text("📍 Check in here").frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.brandGreen)
-                        .controlSize(.large)
-                        .disabled(isBusy)
-                    }
-                }
+            if auth.isSignedIn, myVisitId != nil {
+                Text("✓ You checked in to a game played here").font(.subheadline).foregroundStyle(.secondary)
             }
 
             Divider()
@@ -72,7 +51,7 @@ struct GroundCheckInPanel: View {
                         Text("Shared by fans who've been here").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if auth.isSignedIn {
+                    if auth.isSignedIn, myVisitId != nil {
                         PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
                             Label("Add photo", systemImage: "camera")
                                 .font(.subheadline)
@@ -112,20 +91,6 @@ struct GroundCheckInPanel: View {
                         }
                     }
                 }
-            }
-
-            if let unlockedTitles {
-                Button {
-                    self.unlockedTitles = nil
-                } label: {
-                    Text("🏆 Achievement unlocked: \(unlockedTitles.joined(separator: ", "))")
-                        .font(.footnote.bold())
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.brandGold.opacity(0.85), in: RoundedRectangle(cornerRadius: 10))
-                        .foregroundStyle(.black)
-                }
-                .buttonStyle(.plain)
             }
 
             if isLoading {
@@ -238,7 +203,10 @@ struct GroundCheckInPanel: View {
     }
 
     private func addPhoto(from item: PhotosPickerItem) async {
-        guard let userId = auth.userId else { return }
+        // Only attaches to an existing visit (created by checking in to a
+        // match here) -- no standalone `user_visits` row gets created from
+        // this view, so this guard clause is the only gate on a new check-in.
+        guard let userId = auth.userId, let myVisitId else { return }
         isUploadingPhoto = true
         photoError = nil
         defer {
@@ -252,50 +220,15 @@ struct GroundCheckInPanel: View {
             }
             let url = try await GroundPhotoService.upload(rawImageData: data, userId: userId, groundId: groundId)
 
-            if let myVisitId {
-                try await Supa.client
-                    .from("user_visits")
-                    .update(UserVisitPhotoUpdate(photoUrls: myPhotoURLs + [url]))
-                    .eq("id", value: myVisitId)
-                    .execute()
-            } else {
-                try await Supa.client
-                    .from("user_visits")
-                    .insert(UserVisitInsert(groundId: groundId, userId: userId, notes: nil, photoUrls: [url]))
-                    .execute()
-            }
+            try await Supa.client
+                .from("user_visits")
+                .update(UserVisitPhotoUpdate(photoUrls: myPhotoURLs + [url]))
+                .eq("id", value: myVisitId)
+                .execute()
             await loadVisitors()
         } catch {
             photoError = "Upload failed — please try again."
             print("addPhoto failed: \(error)")
-        }
-    }
-
-    private func checkIn() async {
-        guard let userId = auth.userId else { return }
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-            try await Supa.client
-                .from("user_visits")
-                .insert(UserVisitInsert(groundId: groundId, userId: userId, notes: trimmed.isEmpty ? nil : trimmed))
-                .execute()
-            notes = ""
-            let evaluation = await AchievementsService.evaluate(userId: userId)
-            if !evaluation.unlocks.isEmpty { unlockedTitles = evaluation.unlocks.map(\.title) }
-        } catch {
-            print("checkIn failed: \(error)")
-        }
-    }
-
-    private func undo(_ visitId: UUID) async {
-        isBusy = true
-        defer { isBusy = false }
-        do {
-            try await Supa.client.from("user_visits").delete().eq("id", value: visitId).execute()
-        } catch {
-            print("undo failed: \(error)")
         }
     }
 }

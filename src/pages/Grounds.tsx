@@ -86,7 +86,7 @@ export default function Grounds() {
       <p className="muted">
         {visitedPrimaryCount > 0
           ? `You've visited ${visitedPrimaryCount} of ${primaryGrounds.length} grounds.`
-          : 'Browse every intercounty ground and check in when you visit.'}
+          : "Browse every intercounty ground — check in to a game to mark it visited."}
       </p>
       <input
         className="search-input"
