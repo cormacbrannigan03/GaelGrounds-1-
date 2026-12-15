@@ -1,0 +1,232 @@
+import Combine
+import SwiftUI
+
+/// Home-tab Daily Trivia section: 5 GAA questions a day, playable once.
+/// Matches src/components/DailyTrivia.tsx on the website.
+struct DailyTriviaCard: View {
+    @EnvironmentObject private var auth: AuthViewModel
+
+    @State private var quiz: DailyTrivia?
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+    @State private var started = false
+    @State private var answers: [Int] = []
+    @State private var isSubmitting = false
+    @State private var countdown = TriviaService.secondsUntilNextQuiz()
+
+    private let ticker = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Daily Trivia").font(.title3.bold())
+                Spacer()
+                Text("🧠 5 questions · once a day")
+                    .font(.caption.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.brandGold.opacity(0.18), in: Capsule())
+            }
+
+            content
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: 16)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.brandGold.opacity(0.14), Color.brandGold.opacity(0)],
+                        startPoint: .topLeading,
+                        endPoint: .center
+                    )
+                )
+        }
+        .gaelCard(cornerRadius: 16)
+        .overlay {
+            RoundedRectangle(cornerRadius: 16).stroke(Color.brandGold.opacity(0.4), lineWidth: 1)
+        }
+        .task(id: auth.userId) { await load() }
+        .onReceive(ticker) { _ in countdown = TriviaService.secondsUntilNextQuiz() }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if !auth.isSignedIn {
+            Text("Test your GAA knowledge with five new questions every day and climb the quiz leaderboard. Sign in on the Profile tab to play.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        } else if isLoading {
+            ProgressView().frame(maxWidth: .infinity)
+        } else if let quiz, !quiz.questions.isEmpty {
+            if let attempt = quiz.attempt {
+                resultView(quiz: quiz, attempt: attempt)
+            } else if !started {
+                Text("Five GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points count towards the daily, weekly and all-time quiz leaderboards.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button {
+                    started = true
+                } label: {
+                    Text("Start today's quiz").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.brandGreenLight)
+            } else {
+                questionView(quiz: quiz)
+            }
+        } else {
+            Text(errorMessage ?? "Today's quiz isn't available right now.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button("Try again") { Task { await load() } }
+                .buttonStyle(.bordered)
+        }
+    }
+
+    @ViewBuilder
+    private func questionView(quiz: DailyTrivia) -> some View {
+        let index = min(answers.count, quiz.questions.count - 1)
+        let question = quiz.questions[index]
+
+        HStack(spacing: 5) {
+            ForEach(0..<quiz.questions.count, id: \.self) { i in
+                Capsule()
+                    .fill(i < answers.count ? Color.brandGreenLight : (i == index ? Color.brandGold : Color.secondary.opacity(0.2)))
+                    .frame(height: 6)
+            }
+        }
+
+        Text("Question \(index + 1) of \(quiz.questions.count) · \(question.categoryLabel)")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+        Text(question.question)
+            .font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+
+        VStack(spacing: 8) {
+            ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
+                Button {
+                    Task { await choose(i) }
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(["A", "B", "C", "D"][i])
+                            .font(.caption.bold())
+                            .frame(width: 26, height: 26)
+                            .background(Color.brandGreenLight.opacity(0.12), in: Circle())
+                            .foregroundStyle(.brandGreenLight)
+                        Text(option)
+                            .font(.subheadline.weight(.semibold))
+                            .multilineTextAlignment(.leading)
+                        Spacer()
+                    }
+                    .padding(12)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(isSubmitting)
+            }
+        }
+
+        if isSubmitting {
+            Text("Checking your answers…").font(.caption).foregroundStyle(.secondary)
+        }
+        if let errorMessage {
+            Text(errorMessage).font(.caption).foregroundStyle(.red)
+        }
+    }
+
+    @ViewBuilder
+    private func resultView(quiz: DailyTrivia, attempt: TriviaAttempt) -> some View {
+        HStack(spacing: 14) {
+            Text("\(attempt.score)/\(attempt.total)")
+                .font(.system(size: 38, weight: .heavy))
+                .foregroundStyle(.brandGreenLight)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(scoreMessage(attempt.score, attempt.total)).font(.headline)
+                Text("Next quiz in \(TriviaService.countdownText(countdown))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(quiz.questions.enumerated()), id: \.element.id) { i, q in
+                let given = i < attempt.answers.count ? attempt.answers[i] : -1
+                let correct = q.correctIndex ?? 0
+                let isRight = given == correct
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(q.question).font(.subheadline.weight(.semibold))
+                    if isRight {
+                        Text("✅ \(q.options[correct])").font(.caption)
+                    } else {
+                        HStack(spacing: 4) {
+                            Text("❌")
+                            if q.options.indices.contains(given) {
+                                Text(q.options[given]).strikethrough().foregroundStyle(.secondary)
+                                Text("→")
+                            }
+                            Text(q.options[correct]).bold()
+                        }
+                        .font(.caption)
+                    }
+                }
+            }
+        }
+
+        Text("See the quiz leaders on the Leaderboard tab.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    private func scoreMessage(_ score: Int, _ total: Int) -> String {
+        if score == total { return "Perfect score! 🏆" }
+        if score >= total - 1 { return "Savage effort!" }
+        if score >= (total + 1) / 2 { return "Not bad at all." }
+        return "Tough one today."
+    }
+
+    private func load() async {
+        started = false
+        answers = []
+        errorMessage = nil
+        guard auth.isSignedIn else {
+            quiz = nil
+            isLoading = false
+            return
+        }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            quiz = try await TriviaService.fetchToday()
+        } catch {
+            print("Daily trivia load failed: \(error)")
+            errorMessage = "Couldn't load today's quiz. Please try again."
+        }
+    }
+
+    private func choose(_ option: Int) async {
+        guard let current = quiz, !isSubmitting else { return }
+        answers.append(option)
+        guard answers.count == current.questions.count else { return }
+
+        isSubmitting = true
+        errorMessage = nil
+        defer { isSubmitting = false }
+        do {
+            let result = try await TriviaService.submit(quizDate: current.quizDate, answers: answers)
+            var updated = current
+            for i in updated.questions.indices where i < result.correct.count {
+                updated.questions[i].correctIndex = result.correct[i]
+            }
+            updated.attempt = TriviaAttempt(answers: result.answers, score: result.score, total: result.total)
+            quiz = updated
+        } catch is TriviaService.AlreadyPlayedError {
+            await load()
+        } catch {
+            answers.removeLast()
+            errorMessage = "Couldn't submit your answers. Check your connection and try again."
+        }
+    }
+}

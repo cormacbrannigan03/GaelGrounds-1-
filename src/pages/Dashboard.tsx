@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import MatchCard, { type MatchCardData } from '../components/MatchCard'
+import DailyTrivia from '../components/DailyTrivia'
 
 export default function Dashboard() {
   const { user } = useAuth()
@@ -145,6 +146,8 @@ export default function Dashboard() {
           </Link>
         </section>
       )}
+
+      <DailyTrivia />
 
       <section>
         <div className="section-header">

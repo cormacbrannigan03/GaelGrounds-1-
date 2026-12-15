@@ -62,11 +62,15 @@
 		FFDAAC5530118DF200456573 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = FFDAAC3430118DF200456573 /* README.md */; };
 		FFDAAC5630118DF200456573 /* GaelGrounds-1--claude-gaelic-sports-checkin-app-g7dd0m.zip in Resources */ = {isa = PBXBuildFile; fileRef = FFDAAC3330118DF200456573 /* GaelGrounds-1--claude-gaelic-sports-checkin-app-g7dd0m.zip */; };
 		FFDAAC5930118F0400456573 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = FFDAAC5830118F0400456573 /* Supabase */; };
+		A1C0DE0130F0000100AD0003 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0DE0130F0000100AD0002 /* GoogleMobileAds */; };
+		A1C0DE0130F0000100AD0006 /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = A1C0DE0130F0000100AD0005 /* GoogleUserMessagingPlatform */; };
 		FFFC4F0E30274D23002DCD24 /* AvatarService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFFC4F0D30274D23002DCD24 /* AvatarService.swift */; };
 		FFFC4F3030276E58002DCD24 /* SupportedCountyService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFFC4F2F30276E58002DCD24 /* SupportedCountyService.swift */; };
 		585CAD4AC3BF11AC0DE0656A /* SupportedCountyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F05E0F45D50548A0269D875 /* SupportedCountyStore.swift */; };
 		872D0613D6751184C78324A7 /* AccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE568E97EFA864BEA49A7B37 /* AccountService.swift */; };
 		E39146FB4B16B29DC00F53B9 /* ProximityCheckInService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E7D80D82CAFAD2432DACED /* ProximityCheckInService.swift */; };
+		A1C0DE0130F0000100AD0012 /* TriviaService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F0000100AD0011 /* TriviaService.swift */; };
+		A1C0DE0130F0000100AD0014 /* DailyTriviaCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F0000100AD0013 /* DailyTriviaCard.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXBuildRule section */
@@ -163,6 +167,8 @@
 		9F05E0F45D50548A0269D875 /* SupportedCountyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupportedCountyStore.swift; sourceTree = "<group>"; };
 		FE568E97EFA864BEA49A7B37 /* AccountService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountService.swift; sourceTree = "<group>"; };
 		80E7D80D82CAFAD2432DACED /* ProximityCheckInService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProximityCheckInService.swift; sourceTree = "<group>"; };
+		A1C0DE0130F0000100AD0011 /* TriviaService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriviaService.swift; sourceTree = "<group>"; };
+		A1C0DE0130F0000100AD0013 /* DailyTriviaCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyTriviaCard.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -202,6 +208,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				FFDAAC5930118F0400456573 /* Supabase in Frameworks */,
+				A1C0DE0130F0000100AD0003 /* GoogleMobileAds in Frameworks */,
+				A1C0DE0130F0000100AD0006 /* GoogleUserMessagingPlatform in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -296,6 +304,7 @@
 				FFDAAC1130118DF200456573 /* AchievementsService.swift */,
 				FFDAAC1230118DF200456573 /* AuthViewModel.swift */,
 				FFDAAC1330118DF200456573 /* MatchService.swift */,
+				A1C0DE0130F0000100AD0011 /* TriviaService.swift */,
 				FFDAAC1430118DF200456573 /* SupabaseManager.swift */,
 				FFFC4F0D30274D23002DCD24 /* AvatarService.swift */,
 				FFFC4F2F30276E58002DCD24 /* SupportedCountyService.swift */,
@@ -351,6 +360,7 @@
 			isa = PBXGroup;
 			children = (
 				FFDAAC2230118DF200456573 /* DashboardView.swift */,
+				A1C0DE0130F0000100AD0013 /* DailyTriviaCard.swift */,
 			);
 			path = Dashboard;
 			sourceTree = "<group>";
@@ -459,6 +469,8 @@
 			name = GaelGrounds;
 			packageProductDependencies = (
 				FFDAAC5830118F0400456573 /* Supabase */,
+				A1C0DE0130F0000100AD0002 /* GoogleMobileAds */,
+				A1C0DE0130F0000100AD0005 /* GoogleUserMessagingPlatform */,
 			);
 			productName = GaelGrounds;
 			productReference = FFDAABBF30118A1800456573 /* GaelGrounds.app */;
@@ -544,6 +556,8 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				FFDAAC5730118F0300456573 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+				A1C0DE0130F0000100AD0001 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
+				A1C0DE0130F0000100AD0004 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = FFDAABC030118A1800456573 /* Products */;
@@ -623,6 +637,7 @@
 				FFDAAC4130118DF200456573 /* MatchDetailView.swift in Sources */,
 				FF9438143012BB2300BCE40E /* CountyBanner.swift in Sources */,
 				FFDAAC4230118DF200456573 /* MatchService.swift in Sources */,
+				A1C0DE0130F0000100AD0012 /* TriviaService.swift in Sources */,
 				FFDAAC4330118DF200456573 /* Honour.swift in Sources */,
 				FFDAAC4430118DF200456573 /* CountyDetailView.swift in Sources */,
 				FFDAAC4530118DF200456573 /* SupabaseManager.swift in Sources */,
@@ -632,6 +647,7 @@
 				FFDAAC4730118DF200456573 /* RootView.swift in Sources */,
 				FFDAAC4830118DF200456573 /* GaelGroundsApp.swift in Sources */,
 				FFDAAC4930118DF200456573 /* DashboardView.swift in Sources */,
+				A1C0DE0130F0000100AD0014 /* DailyTriviaCard.swift in Sources */,
 				FFDAAC4A30118DF200456573 /* MainTabView.swift in Sources */,
 				FFDAAC4B30118DF200456573 /* SupabaseConfig.swift in Sources */,
 				FFDAAC4C30118DF200456573 /* Ground.swift in Sources */,
@@ -1053,6 +1069,22 @@
 			traits = (
 			);
 		};
+		A1C0DE0130F0000100AD0001 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 12.0.0;
+			};
+		};
+		A1C0DE0130F0000100AD0004 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/googleads/swift-package-manager-google-user-messaging-platform";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.0.0;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1060,6 +1092,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = FFDAAC5730118F0300456573 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		A1C0DE0130F0000100AD0002 /* GoogleMobileAds */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1C0DE0130F0000100AD0001 /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
+			productName = GoogleMobileAds;
+		};
+		A1C0DE0130F0000100AD0005 /* GoogleUserMessagingPlatform */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1C0DE0130F0000100AD0004 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */;
+			productName = GoogleUserMessagingPlatform;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

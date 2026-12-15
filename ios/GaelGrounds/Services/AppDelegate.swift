@@ -1,6 +1,5 @@
 #if canImport(UIKit)
 import UIKit
-import GoogleMobileAds
 
 /// SwiftUI apps still need a UIApplicationDelegate for APNs device-token
 /// registration -- there's no SwiftUI-native equivalent. Wired in via
@@ -11,7 +10,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
-        MobileAds.shared.start(completionHandler: nil)
+        // The Google Mobile Ads SDK is started lazily by AdConsent (see
+        // RewardAdView.swift) once the user opens the reward-ad flow and
+        // consent allows it -- not at launch.
         return true
     }
 

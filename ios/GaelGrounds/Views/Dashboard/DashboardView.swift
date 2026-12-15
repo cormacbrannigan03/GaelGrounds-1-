@@ -51,6 +51,8 @@ struct DashboardView: View {
                     }
                 }
 
+                DailyTriviaCard()
+
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Upcoming fixtures").font(.title3.bold())

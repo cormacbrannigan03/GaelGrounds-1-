@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import Supabase
 
@@ -31,13 +32,30 @@ struct CheckInPanel: View {
     @State private var showingPaywall = false
     @State private var paywallReason: String?
     @State private var paywallShowsAdReward = false
+    @State private var now = Date()
+
+    private let clock = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
+
+    /// Check-in means "I was there": it opens at throw-in (live at the
+    /// ground) and stays open afterwards, never before. Enforced
+    /// server-side by the "check-in opens at throw-in" RLS policy; this
+    /// just swaps the button for an explanation, and flips it open on its
+    /// own if the screen is left open across throw-in.
+    private var notStartedYet: Bool {
+        guard let matchPlayedAt else { return true }
+        return now < matchPlayedAt
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(isPast ? "Who was there" : "Who's here").font(.headline)
-                    Text(isPast ? "Check in any time, even after the final whistle" : "Updates live as fans check in")
+                    Text(
+                        notStartedYet
+                            ? "Check-in opens at throw-in — check in live at the ground or any time after the game"
+                            : (isPast ? "Check in any time, even after the final whistle" : "Updates live as fans check in")
+                    )
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -50,7 +68,8 @@ struct CheckInPanel: View {
             if isLoading {
                 ProgressView()
             } else if attendees.isEmpty {
-                Text("No one's checked in yet — be the first!").foregroundStyle(.secondary)
+                Text(notStartedYet ? "No check-ins yet — the match hasn't started." : "No one's checked in yet — be the first!")
+                    .foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(attendees) { attendee in
@@ -74,6 +93,7 @@ struct CheckInPanel: View {
         .gaelCard(cornerRadius: 14)
         .task { await start() }
         .onDisappear { stop() }
+        .onReceive(clock) { now = $0 }
         .sheet(isPresented: $showingPaywall) {
             PremiumPaywallView(reason: paywallReason, showsAdReward: paywallShowsAdReward)
         }
@@ -94,6 +114,14 @@ struct CheckInPanel: View {
             }
             .buttonStyle(.bordered)
             .disabled(isBusy)
+        } else if notStartedYet {
+            Label(opensAtText, systemImage: "lock.fill")
+                .font(.caption.bold())
+                .multilineTextAlignment(.trailing)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color(.secondarySystemBackground), in: Capsule())
         } else {
             Button {
                 Task { await checkIn() }
@@ -104,6 +132,11 @@ struct CheckInPanel: View {
             .tint(.brandGreen)
             .disabled(isBusy)
         }
+    }
+
+    private var opensAtText: String {
+        guard let matchPlayedAt else { return "Opens at throw-in" }
+        return "Opens at throw-in · " + matchPlayedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())
     }
 
     private func start() async {
@@ -168,7 +201,7 @@ struct CheckInPanel: View {
     }
 
     private func checkIn() async {
-        guard let userId = auth.userId else { return }
+        guard let userId = auth.userId, !notStartedYet else { return }
 
         if let matchPlayedAt, !premium.isPremium, !MatchService.isDateAllowedForFreeTier(matchPlayedAt) {
             paywallReason = "Matches before 2019 require Premium."

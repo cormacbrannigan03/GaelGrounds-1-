@@ -267,11 +267,27 @@ enum MatchService {
     /// happened.
     struct AdRewardStatus: Decodable {
         let bonusMatchCredits: Int
-        let lastAdRewardAt: Date?
+        /// Postgres `date` column, which PostgREST returns as a bare
+        /// "yyyy-MM-dd" string. Kept as a String rather than `Date`: a
+        /// date-only value isn't a format the shared JSON decoder is
+        /// guaranteed to parse, and a decode failure here would silently
+        /// zero out the user's bonus credits client-side.
+        let lastAdRewardAt: String?
 
+        /// The server stamps claims with Postgres `current_date`, which is
+        /// UTC on Supabase, so "today" is compared in UTC as well.
         var alreadyClaimedToday: Bool {
             guard let lastAdRewardAt else { return false }
-            return Calendar.current.isDateInToday(lastAdRewardAt)
+            return lastAdRewardAt.prefix(10) == Self.utcToday()
+        }
+
+        private static func utcToday() -> String {
+            let formatter = DateFormatter()
+            formatter.calendar = Calendar(identifier: .gregorian)
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(identifier: "UTC")
+            formatter.dateFormat = "yyyy-MM-dd"
+            return formatter.string(from: Date())
         }
     }
 
