@@ -202,6 +202,39 @@ export type Database = {
           },
         ]
       }
+      daily_trivia_attempts: {
+        Row: {
+          answers: number[]
+          created_at: string
+          id: string
+          question_ids: string[]
+          quiz_date: string
+          score: number
+          total: number
+          user_id: string
+        }
+        Insert: {
+          answers: number[]
+          created_at?: string
+          id?: string
+          question_ids: string[]
+          quiz_date: string
+          score: number
+          total: number
+          user_id: string
+        }
+        Update: {
+          answers?: number[]
+          created_at?: string
+          id?: string
+          question_ids?: string[]
+          quiz_date?: string
+          score?: number
+          total?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
       data_providers: {
         Row: {
           code: string
@@ -812,6 +845,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      trivia_questions: {
+        Row: {
+          category: string
+          correct_index: number
+          created_at: string
+          id: string
+          options: string[]
+          position: number
+          question: string
+        }
+        Insert: {
+          category: string
+          correct_index: number
+          created_at?: string
+          id?: string
+          options: string[]
+          position: number
+          question: string
+        }
+        Update: {
+          category?: string
+          correct_index?: number
+          created_at?: string
+          id?: string
+          options?: string[]
+          position?: number
+          question?: string
+        }
+        Relationships: []
       }
       user_achievements: {
         Row: {
@@ -2037,6 +2100,7 @@ export type Database = {
             }
             Returns: boolean
           }
+      daily_trivia_question_ids: { Args: { p_date: string }; Returns: string[] }
       disablelongtransactions: { Args: never; Returns: string }
       dropgeometrycolumn:
         | {
@@ -2233,6 +2297,7 @@ export type Database = {
         Returns: boolean
       }
       geomfromewkt: { Args: { "": string }; Returns: unknown }
+      get_daily_trivia: { Args: never; Returns: Json }
       gettransactionid: { Args: never; Returns: unknown }
       hypopg: { Args: never; Returns: Record<string, unknown>[] }
       hypopg_create_index: {
@@ -5761,7 +5826,22 @@ export type Database = {
         Args: { geom: unknown; move: number; wrap: number }
         Returns: unknown
       }
+      submit_daily_trivia: {
+        Args: { p_answers: number[]; p_quiz_date: string }
+        Returns: Json
+      }
       total_match_count: { Args: { p_user_id: string }; Returns: number }
+      trivia_leaderboard: {
+        Args: { p_period: string }
+        Returns: {
+          display_name: string
+          perfect_scores: number
+          points: number
+          quizzes_played: number
+          user_id: string
+        }[]
+      }
+      trivia_today: { Args: never; Returns: string }
       unlockrows: { Args: { "": string }; Returns: number }
       updategeometrysrid: {
         Args: {

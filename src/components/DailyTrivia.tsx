@@ -1,0 +1,212 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import {
+  AlreadyPlayedError,
+  TRIVIA_CATEGORY_LABELS,
+  fetchDailyTrivia,
+  formatCountdown,
+  secondsUntilNextQuiz,
+  submitDailyTrivia,
+  type DailyTrivia as DailyTriviaData,
+} from '../lib/trivia'
+
+function scoreMessage(score: number, total: number) {
+  if (score === total) return 'Perfect score! 🏆'
+  if (score >= total - 1) return 'Savage effort!'
+  if (score >= Math.ceil(total / 2)) return 'Not bad at all.'
+  return 'Tough one today.'
+}
+
+export default function DailyTrivia() {
+  const { user } = useAuth()
+  const [quiz, setQuiz] = useState<DailyTriviaData | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [started, setStarted] = useState(false)
+  const [current, setCurrent] = useState(0)
+  const [answers, setAnswers] = useState<number[]>([])
+  const [submitting, setSubmitting] = useState(false)
+  const [countdown, setCountdown] = useState(() => secondsUntilNextQuiz())
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      setQuiz(await fetchDailyTrivia())
+    } catch {
+      setError("Couldn't load today's quiz. Please try again.")
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!user) {
+      setQuiz(null)
+      setLoading(false)
+      return
+    }
+    setStarted(false)
+    setCurrent(0)
+    setAnswers([])
+    load()
+  }, [user, load])
+
+  useEffect(() => {
+    const id = window.setInterval(() => setCountdown(secondsUntilNextQuiz()), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  async function choose(optionIndex: number) {
+    if (!quiz || submitting) return
+    const next = [...answers, optionIndex]
+    setAnswers(next)
+    if (next.length < quiz.questions.length) {
+      setCurrent(next.length)
+      return
+    }
+    setSubmitting(true)
+    setError(null)
+    try {
+      const result = await submitDailyTrivia(quiz.quiz_date, next)
+      setQuiz({
+        ...quiz,
+        questions: quiz.questions.map((q, i) => ({ ...q, correct_index: result.correct[i] })),
+        attempt: { answers: result.answers, score: result.score, total: result.total },
+      })
+    } catch (e) {
+      if (e instanceof AlreadyPlayedError) {
+        await load()
+      } else {
+        setError("Couldn't submit your answers. Check your connection and try again.")
+        setAnswers(next.slice(0, -1))
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const header = (
+    <div className="trivia-header">
+      <h2>Daily Trivia</h2>
+      <span className="trivia-badge">🧠 5 questions · once a day</span>
+    </div>
+  )
+
+  if (!user) {
+    return (
+      <section className="trivia-card">
+        {header}
+        <p className="muted">Test your GAA knowledge with five new questions every day and climb the quiz leaderboard.</p>
+        <Link to="/auth" className="btn btn-primary">
+          Sign in to play
+        </Link>
+      </section>
+    )
+  }
+
+  if (loading) {
+    return (
+      <section className="trivia-card">
+        {header}
+        <p className="muted">Loading today's quiz…</p>
+      </section>
+    )
+  }
+
+  if (!quiz || quiz.questions.length === 0) {
+    return (
+      <section className="trivia-card">
+        {header}
+        <p className="muted">{error ?? "Today's quiz isn't available right now."}</p>
+        <button className="btn btn-outline btn-sm" onClick={load}>
+          Try again
+        </button>
+      </section>
+    )
+  }
+
+  // Already played today: score + full review.
+  if (quiz.attempt) {
+    const { score, total, answers: given } = quiz.attempt
+    return (
+      <section className="trivia-card">
+        {header}
+        <div className="trivia-score">
+          <span className="trivia-score-value">
+            {score}/{total}
+          </span>
+          <span>
+            <strong>{scoreMessage(score, total)}</strong>
+            <span className="muted small trivia-next">Next quiz in {formatCountdown(countdown)}</span>
+          </span>
+        </div>
+        <ol className="trivia-review">
+          {quiz.questions.map((q, i) => {
+            const right = given[i] === q.correct_index
+            return (
+              <li key={q.id} className={right ? 'correct' : 'wrong'}>
+                <span className="trivia-review-question">{q.question}</span>
+                <span className="small">
+                  {right ? '✅ ' : '❌ '}
+                  {right ? (
+                    q.options[q.correct_index ?? 0]
+                  ) : (
+                    <>
+                      <s className="muted">{q.options[given[i]]}</s> → <strong>{q.options[q.correct_index ?? 0]}</strong>
+                    </>
+                  )}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+        <Link to="/leaderboard?tab=quizDaily" className="link">
+          See today's quiz leaders →
+        </Link>
+      </section>
+    )
+  }
+
+  if (!started) {
+    return (
+      <section className="trivia-card">
+        {header}
+        <p className="muted">
+          Five GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points go
+          towards the daily, weekly and all-time quiz leaderboards.
+        </p>
+        <button className="btn btn-primary" onClick={() => setStarted(true)}>
+          Start today's quiz
+        </button>
+      </section>
+    )
+  }
+
+  const q = quiz.questions[current]
+  return (
+    <section className="trivia-card">
+      {header}
+      <div className="trivia-progress" aria-hidden="true">
+        {quiz.questions.map((_, i) => (
+          <span key={i} className={i < answers.length ? 'done' : i === current ? 'current' : ''} />
+        ))}
+      </div>
+      <p className="muted small">
+        Question {current + 1} of {quiz.questions.length} · {TRIVIA_CATEGORY_LABELS[q.category] ?? q.category}
+      </p>
+      <h3 className="trivia-question">{q.question}</h3>
+      <div className="trivia-options">
+        {q.options.map((option, i) => (
+          <button key={i} className="trivia-option" disabled={submitting} onClick={() => choose(i)}>
+            <span className="trivia-option-letter">{'ABCD'[i]}</span>
+            {option}
+          </button>
+        ))}
+      </div>
+      {submitting && <p className="muted small">Checking your answers…</p>}
+      {error && <p className="error-text small">{error}</p>}
+    </section>
+  )
+}

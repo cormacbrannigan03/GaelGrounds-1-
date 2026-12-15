@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -11,10 +11,22 @@ import {
   type Tier,
 } from '../lib/leaderboard'
 import { SPORT_ICONS, SPORT_LABELS } from '../lib/format'
+import { fetchTriviaLeaderboard, type TriviaLeaderboardRow, type TriviaPeriod } from '../lib/trivia'
 
 type SortKey = 'matches' | 'grounds'
 type Scope = 'everyone' | 'friends'
-type TabKey = 'overall' | 'myCounty' | 'Leinster' | 'Munster' | 'Connacht' | 'Ulster' | 'bronze' | 'silver' | 'gold'
+type QuizTabKey = 'quizDaily' | 'quizWeekly' | 'quizAllTime'
+type TabKey =
+  | 'overall'
+  | 'myCounty'
+  | 'Leinster'
+  | 'Munster'
+  | 'Connacht'
+  | 'Ulster'
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | QuizTabKey
 
 const PROVINCE_TABS: TabKey[] = ['Ulster', 'Munster', 'Leinster', 'Connacht']
 const TIER_TABS: { key: TabKey; tier: Tier; label: string }[] = [
@@ -22,7 +34,24 @@ const TIER_TABS: { key: TabKey; tier: Tier; label: string }[] = [
   { key: 'silver', tier: 'silver', label: 'Most Silver' },
   { key: 'gold', tier: 'gold', label: 'Top Gold' },
 ]
+const QUIZ_TABS: { key: QuizTabKey; period: TriviaPeriod; label: string; empty: string }[] = [
+  { key: 'quizDaily', period: 'daily', label: 'Daily Quiz Leader', empty: "Nobody has played today's quiz yet." },
+  { key: 'quizWeekly', period: 'weekly', label: 'Weekly Quiz Leader', empty: 'No quizzes played this week yet.' },
+  { key: 'quizAllTime', period: 'all_time', label: 'All-Time Quiz Leader', empty: 'No quizzes played yet.' },
+]
 const SPORT_OPTIONS: SportFilter[] = ['combined', 'gaelic_football', 'hurling']
+const ALL_TAB_KEYS: string[] = [
+  'overall',
+  'myCounty',
+  'Leinster',
+  'Munster',
+  'Connacht',
+  'Ulster',
+  'bronze',
+  'silver',
+  'gold',
+  ...QUIZ_TABS.map((t) => t.key),
+]
 
 function sortedOverall(entries: LeaderboardEntry[], sortBy: SortKey) {
   return [...entries].sort((a, b) =>
@@ -52,8 +81,16 @@ export default function Leaderboard() {
   const [sortBy, setSortBy] = useState<SortKey>('matches')
   const [scope, setScope] = useState<Scope>('everyone')
   const [sport, setSport] = useState<SportFilter>('combined')
-  const [tab, setTab] = useState<TabKey>('overall')
+  const [searchParams] = useSearchParams()
+  const initialTab = searchParams.get('tab')
+  const [tab, setTab] = useState<TabKey>(
+    initialTab && ALL_TAB_KEYS.includes(initialTab) ? (initialTab as TabKey) : 'overall',
+  )
   const [loading, setLoading] = useState(true)
+  const [quizRows, setQuizRows] = useState<Partial<Record<TriviaPeriod, TriviaLeaderboardRow[]>>>({})
+  const [quizLoading, setQuizLoading] = useState(false)
+  const [quizError, setQuizError] = useState(false)
+  const quizTab = QUIZ_TABS.find((t) => t.key === tab) ?? null
 
   useEffect(() => {
     let cancelled = false
@@ -86,6 +123,35 @@ export default function Leaderboard() {
       cancelled = true
     }
   }, [user])
+
+  // Quiz leaderboards come from their own RPC (trivia_leaderboard), fetched
+  // the first time each quiz tab is opened and refreshed on every re-open,
+  // since the daily board changes all day.
+  useEffect(() => {
+    if (!quizTab) return
+    let cancelled = false
+    setQuizLoading(true)
+    setQuizError(false)
+    fetchTriviaLeaderboard(quizTab.period)
+      .then((rows) => {
+        if (!cancelled) setQuizRows((prev) => ({ ...prev, [quizTab.period]: rows }))
+      })
+      .catch(() => {
+        if (!cancelled) setQuizError(true)
+      })
+      .finally(() => {
+        if (!cancelled) setQuizLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [quizTab?.period])
+
+  const displayedQuiz = useMemo(() => {
+    if (!quizTab) return []
+    const rows = quizRows[quizTab.period] ?? []
+    return scope === 'friends' ? rows.filter((r) => r.user_id === user?.id || friendIds.has(r.user_id)) : rows
+  }, [quizTab, quizRows, scope, friendIds, user])
 
   // Recomputed client-side from already-fetched data -- switching Combined/
   // Football/Hurling feels instant, same as every other tab on this page,
@@ -170,6 +236,7 @@ export default function Leaderboard() {
     { key: 'myCounty', label: supportedCounty?.name ?? 'My County' },
     ...PROVINCE_TABS.map((p) => ({ key: p, label: p })),
     ...TIER_TABS.map((t) => ({ key: t.key, label: t.label })),
+    ...QUIZ_TABS.map((t) => ({ key: t.key, label: t.label })),
   ]
 
   return (
@@ -186,13 +253,15 @@ export default function Leaderboard() {
 
       <p className="muted small">Only Premium members who've opted in on their Profile appear on the leaderboard.</p>
 
-      <div className="filter-tabs">
-        {SPORT_OPTIONS.map((s) => (
-          <button key={s} className={sport === s ? 'active' : ''} onClick={() => setSport(s)}>
-            {s === 'combined' ? '🏐🏑 Combined' : `${SPORT_ICONS[s]} ${SPORT_LABELS[s]}`}
-          </button>
-        ))}
-      </div>
+      {!quizTab && (
+        <div className="filter-tabs">
+          {SPORT_OPTIONS.map((s) => (
+            <button key={s} className={sport === s ? 'active' : ''} onClick={() => setSport(s)}>
+              {s === 'combined' ? '🏐🏑 Combined' : `${SPORT_ICONS[s]} ${SPORT_LABELS[s]}`}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="leaderboard-tabs">
         {TABS.map((t) => (
@@ -222,7 +291,58 @@ export default function Leaderboard() {
         </div>
       )}
 
-      {loading ? (
+      {quizTab ? (
+        <>
+          <p className="muted small leaderboard-quiz-note">
+            1 point per correct answer in the Daily Trivia on the home page
+            {quizTab.period === 'weekly' ? ' · week runs Monday to Sunday' : ''}.{' '}
+            <Link to="/" className="link">
+              Play today's quiz →
+            </Link>
+          </p>
+          {quizLoading && !quizRows[quizTab.period] ? (
+            <p className="muted">Loading…</p>
+          ) : quizError ? (
+            <p className="muted">Couldn't load the quiz leaderboard. Please try again.</p>
+          ) : displayedQuiz.length === 0 ? (
+            <p className="muted">
+              {scope === 'friends' && friendIds.size === 0
+                ? 'Add some friends to see how you compare against them.'
+                : quizTab.empty}
+            </p>
+          ) : (
+            <ul className="leaderboard-list">
+              {displayedQuiz.map((row, i) => (
+                <li
+                  key={row.user_id}
+                  className={row.user_id === user?.id ? 'leaderboard-row current-user' : 'leaderboard-row'}
+                >
+                  <span className="leaderboard-rank">{rankLabel(i + 1)}</span>
+                  <span className="leaderboard-name-block">
+                    <Link
+                      to={row.user_id === user?.id ? '/profile' : `/friends/${row.user_id}`}
+                      className="leaderboard-name"
+                    >
+                      {row.display_name}
+                    </Link>
+                    <span className="muted small">
+                      {quizTab.period === 'daily'
+                        ? row.perfect_scores > 0
+                          ? 'Perfect score'
+                          : `${row.points}/5 correct`
+                        : `${row.quizzes_played} ${row.quizzes_played === 1 ? 'quiz' : 'quizzes'} · ${row.perfect_scores} perfect`}
+                    </span>
+                  </span>
+                  <span className="leaderboard-count">
+                    <strong>{row.points}</strong>
+                    <span className="muted small">pts</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      ) : loading ? (
         <p className="muted">Loading…</p>
       ) : displayed.length === 0 ? (
         <p className="muted">{emptyMessage}</p>
