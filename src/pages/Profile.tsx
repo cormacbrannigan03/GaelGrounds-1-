@@ -380,23 +380,27 @@ export default function Profile() {
 
           <PremiumBadge isPremium={isPremium} premiumExpiresAt={premiumExpiresAt} />
 
-          {isPremium && (
-            <label className="card checkbox-label leaderboard-opt-in">
-              <input
-                type="checkbox"
-                checked={leaderboardOptIn}
-                disabled={savingLeaderboardOptIn}
-                onChange={(e) => setLeaderboardOptInValue(e.target.checked)}
-              />
-              <div>
-                <strong>Appear on the Leaderboard</strong>
-                <p className="muted small">
-                  Your display name and match/ground stats will be visible to every other GaelGrounds user. Off by
-                  default — you choose to turn this on.
-                </p>
-              </div>
-            </label>
-          )}
+          {/* Shown to everyone: the quiz leaderboards are open to all accounts;
+              the check-in leaderboards additionally require Premium. */}
+          <label className="card checkbox-label leaderboard-opt-in">
+            <input
+              type="checkbox"
+              checked={leaderboardOptIn}
+              disabled={savingLeaderboardOptIn}
+              onChange={(e) => setLeaderboardOptInValue(e.target.checked)}
+            />
+            <div>
+              <strong>Appear on leaderboards</strong>
+              <p className="muted small">
+                Your display name and Daily Trivia scores will be visible to every other GaelGrounds user on the quiz
+                leaderboards
+                {isPremium
+                  ? ', along with your match and ground stats on the check-in leaderboards'
+                  : '. With Premium, your match and ground stats appear on the check-in leaderboards too'}
+                . Off by default — you choose to turn this on.
+              </p>
+            </div>
+          </label>
 
           <Link to="/friends" className="card best-game-card friends-link">
             <strong>👥 Friends</strong>

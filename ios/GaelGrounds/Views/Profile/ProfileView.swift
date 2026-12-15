@@ -221,22 +221,26 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.plain)
 
-                if premium.isPremium {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Toggle(isOn: Binding(
-                            get: { leaderboardOptIn },
-                            set: { newValue in Task { await setLeaderboardOptIn(newValue) } }
-                        )) {
-                            Text("Appear on the Leaderboard").font(.subheadline.bold())
-                        }
-                        .disabled(isSavingLeaderboardOptIn)
-                        Text("Your display name and match/ground stats will be visible to every other GaelGrounds user. Off by default — you choose to turn this on.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                // Shown to everyone: the quiz leaderboards are open to all
+                // accounts; the check-in leaderboards additionally require Premium.
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle(isOn: Binding(
+                        get: { leaderboardOptIn },
+                        set: { newValue in Task { await setLeaderboardOptIn(newValue) } }
+                    )) {
+                        Text("Appear on leaderboards").font(.subheadline.bold())
                     }
-                    .padding()
-                    .gaelCard(cornerRadius: 14)
+                    .disabled(isSavingLeaderboardOptIn)
+                    Text(
+                        premium.isPremium
+                            ? "Your display name and Daily Trivia scores will be visible to every other GaelGrounds user on the quiz leaderboards, along with your match and ground stats on the check-in leaderboards. Off by default — you choose to turn this on."
+                            : "Your display name and Daily Trivia scores will be visible to every other GaelGrounds user on the quiz leaderboards. With Premium, your match and ground stats appear on the check-in leaderboards too. Off by default — you choose to turn this on."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
+                .padding()
+                .gaelCard(cornerRadius: 14)
 
                 if isLoading {
                     ProgressView().frame(maxWidth: .infinity)
