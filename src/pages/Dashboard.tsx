@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import MatchCard, { type MatchCardData } from '../components/MatchCard'
 import DailyTrivia from '../components/DailyTrivia'
+import { fixtureSortTime, todayInIreland } from '../lib/format'
 
 export default function Dashboard() {
   const { user } = useAuth()
@@ -18,15 +19,24 @@ export default function Dashboard() {
       const nowIso = new Date().toISOString()
       const twoHoursAgo = new Date(Date.now() - 2.5 * 60 * 60 * 1000).toISOString()
 
-      const { data: matchRows } = await supabase
-        .from('matches')
-        .select('id, competition, played_at, home_score, away_score, ground_id, home_county_team_id, away_county_team_id')
-        .gte('played_at', twoHoursAgo)
-        .order('played_at', { ascending: true })
-        .limit(6)
-      const matches = (matchRows ?? []).filter(
-        (m): m is typeof m & { played_at: string } => m.played_at !== null,
-      )
+      const columns =
+        'id, competition, played_at, match_date, home_score, away_score, ground_id, home_county_team_id, away_county_team_id'
+      // Timed fixtures, plus ones announced for a day whose throw-in time
+      // isn't published yet (played_at null, match_date set) -- merged and
+      // re-sorted so a "Time TBC" game still slots in on its own day.
+      const [{ data: timedRows }, { data: tbcRows }] = await Promise.all([
+        supabase.from('matches').select(columns).gte('played_at', twoHoursAgo).order('played_at', { ascending: true }).limit(6),
+        supabase
+          .from('matches')
+          .select(columns)
+          .is('played_at', null)
+          .gte('match_date', todayInIreland())
+          .order('match_date', { ascending: true })
+          .limit(6),
+      ])
+      const matches = [...(timedRows ?? []), ...(tbcRows ?? [])]
+        .sort((a, b) => fixtureSortTime(a.played_at, a.match_date) - fixtureSortTime(b.played_at, b.match_date))
+        .slice(0, 6)
 
       const teamIds = [
         ...new Set((matches ?? []).flatMap((m) => [m.home_county_team_id, m.away_county_team_id].filter(Boolean))),
@@ -72,6 +82,7 @@ export default function Dashboard() {
           id: m.id,
           competition: m.competition,
           played_at: m.played_at,
+          match_date: m.match_date,
           home_score: m.home_score,
           away_score: m.away_score,
           homeName: homeCounty?.name ?? 'TBC',

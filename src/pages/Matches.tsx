@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext'
 import MatchCard, { type MatchCardData } from '../components/MatchCard'
 import PersonalMatchCard, { type PersonalMatch } from '../components/PersonalMatchCard'
 import AddMatchForm from '../components/AddMatchForm'
-import { isUpcoming, SPORT_ICONS, SPORT_LABELS } from '../lib/format'
+import { fixtureSortTime, isUpcomingFixture, SPORT_ICONS, SPORT_LABELS } from '../lib/format'
 import { canLogAnotherMatch } from '../lib/matchLimits'
 import { fetchAllRows } from '../lib/fetchAllRows'
 import type { Enums } from '../lib/database.types'
@@ -16,6 +16,7 @@ type MatchRow = {
   id: string
   competition: string | null
   played_at: string | null
+  match_date: string | null
   home_score: string | null
   away_score: string | null
   ground_id: string | null
@@ -85,8 +86,11 @@ export default function Matches() {
     async function load() {
       const rows = await fetchAllRows<MatchRow>(
         'matches',
-        'id, competition, played_at, home_score, away_score, ground_id, home_county_team_id, away_county_team_id',
-        (q) => q.order('played_at', { ascending: false }),
+        'id, competition, played_at, match_date, home_score, away_score, ground_id, home_county_team_id, away_county_team_id',
+        // id as a tiebreaker: many matches share a throw-in time, and the
+        // pages are fetched in parallel, so without a unique ordering a row
+        // could land on two pages or on none.
+        (q) => q.order('played_at', { ascending: false }).order('id', { ascending: true }),
       )
 
       if (cancelled) return
@@ -125,6 +129,7 @@ export default function Matches() {
           id: m.id,
           competition: m.competition,
           played_at: m.played_at,
+          match_date: m.match_date,
           home_score: m.home_score,
           away_score: m.away_score,
           homeName: homeCounty?.name ?? 'TBC',
@@ -270,8 +275,8 @@ export default function Matches() {
   const upcomingList = useMemo(
     () =>
       filteredMatches
-        .filter((m) => !Boolean(m.home_score && m.away_score) && m.played_at && isUpcoming(m.played_at, false))
-        .sort((a, b) => (a.played_at ?? '').localeCompare(b.played_at ?? '')),
+        .filter((m) => isUpcomingFixture(m.played_at, m.match_date, Boolean(m.home_score && m.away_score)))
+        .sort((a, b) => fixtureSortTime(a.played_at, a.match_date) - fixtureSortTime(b.played_at, b.match_date)),
     [filteredMatches],
   )
 

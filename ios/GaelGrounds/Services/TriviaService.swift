@@ -100,6 +100,16 @@ enum TriviaService {
             .value
     }
 
+    /// Today's date in Ireland as 'YYYY-MM-DD' -- the quiz day, matching the
+    /// server's trivia_today().
+    static func irishToday(now: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Europe/Dublin")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: now)
+    }
+
     /// Seconds until the next quiz unlocks at midnight Irish time.
     static func secondsUntilNextQuiz(now: Date = Date()) -> Int {
         var calendar = Calendar(identifier: .gregorian)

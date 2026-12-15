@@ -102,7 +102,7 @@ struct MatchDetailView: View {
                     .foregroundStyle(.brandGreenLight)
             }
 
-            Text(summary.playedAt.map(Formatting.matchDate) ?? "Date unavailable")
+            Text(summary.whenText)
                 .foregroundStyle(.secondary)
 
             if let groundName = summary.groundName {

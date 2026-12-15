@@ -6,6 +6,7 @@ import SwiftUI
 struct DailyTriviaCard: View {
     @EnvironmentObject private var auth: AuthViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var quiz: DailyTrivia?
     @State private var isLoading = true
@@ -17,6 +18,9 @@ struct DailyTriviaCard: View {
     /// True only right after finishing in this visit -- drives the
     /// confetti, which shouldn't replay every time Home is reopened.
     @State private var justFinished = false
+    /// Irish date the user finished on in this visit, so a result submitted
+    /// just after midnight stays on screen until the following midnight.
+    @State private var finishedOnDay: String?
 
     private let ticker = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -57,7 +61,17 @@ struct DailyTriviaCard: View {
             }
         }
         .task(id: auth.userId) { await load() }
-        .onReceive(ticker) { _ in countdown = TriviaService.secondsUntilNextQuiz() }
+        .onReceive(ticker) { _ in
+            countdown = TriviaService.secondsUntilNextQuiz()
+            Task { await reloadIfNewDay() }
+        }
+        // The Home tab stays alive while the app is backgrounded, so check
+        // for a new day's quiz whenever the app comes back to the front.
+        .onChange(of: scenePhase) { phase in
+            guard phase == .active else { return }
+            countdown = TriviaService.secondsUntilNextQuiz()
+            Task { await reloadIfNewDay() }
+        }
     }
 
     @ViewBuilder
@@ -237,6 +251,18 @@ struct DailyTriviaCard: View {
         return "Tough one today."
     }
 
+    /// A new quiz unlocks at midnight Irish time. Never swaps the questions
+    /// out from under someone mid-quiz (the server still accepts yesterday's
+    /// answers as a grace period).
+    private func reloadIfNewDay() async {
+        guard auth.isSignedIn, let quiz, !isLoading, !isSubmitting else { return }
+        let today = TriviaService.irishToday()
+        guard quiz.quizDate != today, finishedOnDay != today else { return }
+        let midQuiz = started && quiz.attempt == nil
+        guard !midQuiz else { return }
+        await load()
+    }
+
     private func load() async {
         justFinished = false
         started = false
@@ -274,6 +300,7 @@ struct DailyTriviaCard: View {
             updated.attempt = TriviaAttempt(answers: result.answers, score: result.score, total: result.total)
             quiz = updated
             justFinished = true
+            finishedOnDay = TriviaService.irishToday()
         } catch is TriviaService.AlreadyPlayedError {
             await load()
         } catch {

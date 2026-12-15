@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import ConfettiOverlay from './ConfettiOverlay'
+import { todayInIreland } from '../lib/format'
 import {
   AlreadyPlayedError,
   TRIVIA_CATEGORY_LABELS,
@@ -33,6 +34,9 @@ export default function DailyTrivia() {
   // True only right after finishing in this visit -- drives the confetti,
   // which shouldn't replay every time the home page is reopened.
   const [justFinished, setJustFinished] = useState(false)
+  // Irish date the user finished on in this visit, so a result submitted
+  // just after midnight stays on screen until the following midnight.
+  const [finishedOnDay, setFinishedOnDay] = useState<string | null>(null)
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
 
   const load = useCallback(async () => {
@@ -59,10 +63,39 @@ export default function DailyTrivia() {
     load()
   }, [user, load])
 
+  // A new quiz unlocks at midnight Irish time. Keep "today" current while
+  // the page sits open, and re-check whenever the tab comes back into view
+  // (e.g. a laptop woken the next morning), so yesterday's quiz never lingers.
+  const [today, setToday] = useState(() => todayInIreland())
   useEffect(() => {
-    const id = window.setInterval(() => setCountdown(secondsUntilNextQuiz()), 30_000)
-    return () => window.clearInterval(id)
+    const tick = () => {
+      setCountdown(secondsUntilNextQuiz())
+      setToday(todayInIreland())
+    }
+    const id = window.setInterval(tick, 30_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
+
+  useEffect(() => {
+    if (!user || !quiz || loading || submitting || finishedOnDay === today) return
+    // Don't yank the questions away from someone mid-quiz at midnight --
+    // the server still accepts yesterday's answers as a grace period.
+    const midQuiz = started && !quiz.attempt
+    if (quiz.quiz_date !== today && !midQuiz) {
+      setStarted(false)
+      setCurrent(0)
+      setAnswers([])
+      setJustFinished(false)
+      load()
+    }
+  }, [today, quiz, user, loading, submitting, finishedOnDay, started, load])
 
   async function choose(optionIndex: number) {
     if (!quiz || submitting) return
@@ -82,6 +115,7 @@ export default function DailyTrivia() {
         attempt: { answers: result.answers, score: result.score, total: result.total },
       })
       setJustFinished(true)
+      setFinishedOnDay(todayInIreland())
     } catch (e) {
       if (e instanceof AlreadyPlayedError) {
         await load()

@@ -54,6 +54,48 @@ export function isUpcoming(playedAt: string, hasScore: boolean) {
   return new Date(playedAt).getTime() > Date.now()
 }
 
+/** Today's date in Ireland as YYYY-MM-DD (fixture days are Irish calendar days). */
+export function todayInIreland(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now)
+}
+
+// Fixtures can be announced with a day but no throw-in time yet: those rows
+// have match_date set and played_at null. They still belong in the upcoming
+// lists ("Sat 23 Jan · Time TBC"), until their day has passed. Same rules as
+// MatchSummary.isUpcoming / whenText on iOS.
+
+export function isUpcomingFixture(playedAt: string | null, matchDate: string | null | undefined, hasScore: boolean) {
+  if (hasScore) return false
+  if (playedAt) return isUpcoming(playedAt, false)
+  return Boolean(matchDate) && matchDate! >= todayInIreland()
+}
+
+/** Sort key (ms): throw-in, or the end of the fixture's day when the time is TBC. */
+export function fixtureSortTime(playedAt: string | null, matchDate: string | null | undefined) {
+  if (playedAt) return new Date(playedAt).getTime()
+  if (matchDate) return new Date(`${matchDate}T23:59:59Z`).getTime()
+  return Number.POSITIVE_INFINITY
+}
+
+export function formatFixtureWhen(playedAt: string | null, matchDate: string | null | undefined) {
+  if (playedAt) return formatMatchDate(playedAt)
+  if (matchDate) {
+    const day = new Date(`${matchDate}T12:00:00Z`).toLocaleDateString('en-IE', {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    })
+    return `${day} · Time TBC`
+  }
+  return 'Date to be confirmed'
+}
+
 /** GAA "goals-points" score string (e.g. "1-14") -> total points, goal = 3. */
 function parseGaaScore(score: string): number {
   const parts = score.split('-')
