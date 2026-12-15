@@ -12,11 +12,18 @@
 	<false/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>GaelGrounds uses your location to let you know when you're near a ground with a match on today, so you can check in with one tap.</string>
-	<!-- AdMob App ID, required by the Google Mobile Ads SDK once it is
-	     added as a Swift Package dependency in Xcode. See
-	     ios/GaelGrounds/Views/Components/RewardAdView.swift for the
-	     placeholder it will replace once that dependency exists. -->
+	<!-- AdMob App ID for the Google Mobile Ads SDK (rewarded ad in
+	     ios/GaelGrounds/Views/Components/RewardAdView.swift). -->
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-9676786622570370~8274890427</string>
+	<!-- Google's own SKAdNetwork identifier, so AdMob demand can attribute
+	     ad installs without the app requesting tracking (ATT). -->
+	<key>SKAdNetworkItems</key>
+	<array>
+		<dict>
+			<key>SKAdNetworkIdentifier</key>
+			<string>cstr6suwn9.skadnetwork</string>
+		</dict>
+	</array>
 </dict>
 </plist>

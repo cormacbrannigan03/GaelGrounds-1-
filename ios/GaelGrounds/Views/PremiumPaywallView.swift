@@ -175,6 +175,15 @@ struct PremiumPaywallView: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
+
+            // Google's EU consent policy requires a way back into the ad
+            // consent choice whenever UMP reports one is required.
+            if AdConsent.privacyOptionsRequired {
+                Button("Ad privacy choices") {
+                    Task { await AdConsent.presentPrivacyOptions() }
+                }
+                .font(.caption)
+            }
         }
     }
 
