@@ -5,6 +5,7 @@ import SwiftUI
 /// Matches src/components/DailyTrivia.tsx on the website.
 struct DailyTriviaCard: View {
     @EnvironmentObject private var auth: AuthViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var quiz: DailyTrivia?
     @State private var isLoading = true
@@ -13,6 +14,9 @@ struct DailyTriviaCard: View {
     @State private var answers: [Int] = []
     @State private var isSubmitting = false
     @State private var countdown = TriviaService.secondsUntilNextQuiz()
+    /// True only right after finishing in this visit -- drives the
+    /// confetti, which shouldn't replay every time Home is reopened.
+    @State private var justFinished = false
 
     private let ticker = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -44,6 +48,13 @@ struct DailyTriviaCard: View {
         .gaelCard(cornerRadius: 16)
         .overlay {
             RoundedRectangle(cornerRadius: 16).stroke(Color.brandGold.opacity(0.4), lineWidth: 1)
+        }
+        .overlay {
+            if justFinished && !reduceMotion {
+                ConfettiOverlayView(colors: [.brandGold, .brandGreenLight])
+                    .allowsHitTesting(false)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+            }
         }
         .task(id: auth.userId) { await load() }
         .onReceive(ticker) { _ in countdown = TriviaService.secondsUntilNextQuiz() }
@@ -139,6 +150,32 @@ struct DailyTriviaCard: View {
 
     @ViewBuilder
     private func resultView(quiz: DailyTrivia, attempt: TriviaAttempt) -> some View {
+        let results = quiz.questions.enumerated().map { i, q in
+            i < attempt.answers.count && attempt.answers[i] == q.correctIndex
+        }
+        let shareText = TriviaService.shareText(
+            quizDate: quiz.quizDate,
+            results: results,
+            score: attempt.score,
+            total: attempt.total
+        )
+
+        HStack(spacing: 12) {
+            Text("🎉").font(.system(size: 30))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Congratulations!").font(.headline)
+                Text("You've completed today's Daily Trivia.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(Color.brandGreenLight.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12).stroke(Color.brandGreenLight.opacity(0.25), lineWidth: 1)
+        }
+
         HStack(spacing: 14) {
             Text("\(attempt.score)/\(attempt.total)")
                 .font(.system(size: 38, weight: .heavy))
@@ -149,6 +186,19 @@ struct DailyTriviaCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+
+        HStack(spacing: 12) {
+            Text(results.map { $0 ? "🟩" : "🟥" }.joined())
+                .font(.title3)
+                .accessibilityLabel("\(attempt.score) out of \(attempt.total) correct")
+            Spacer(minLength: 0)
+            ShareLink(item: shareText) {
+                Label("Share your score", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.bold())
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.brandGreenLight)
         }
 
         VStack(alignment: .leading, spacing: 10) {
@@ -188,6 +238,7 @@ struct DailyTriviaCard: View {
     }
 
     private func load() async {
+        justFinished = false
         started = false
         answers = []
         errorMessage = nil
@@ -222,6 +273,7 @@ struct DailyTriviaCard: View {
             }
             updated.attempt = TriviaAttempt(answers: result.answers, score: result.score, total: result.total)
             quiz = updated
+            justFinished = true
         } catch is TriviaService.AlreadyPlayedError {
             await load()
         } catch {

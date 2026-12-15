@@ -102,3 +102,24 @@ export function formatCountdown(totalSeconds: number): string {
   const m = Math.floor((totalSeconds % 3600) / 60)
   return h > 0 ? `${h}h ${m}m` : `${m}m`
 }
+
+export const TRIVIA_SHARE_URL = 'https://app.gaelgrounds.ie'
+
+/**
+ * Wordle-style share text: one square per question, no answers given away.
+ * Kept identical to TriviaService.shareText on iOS.
+ *
+ *   GaelGrounds Daily Trivia · 15 Dec
+ *   🟩🟥🟩🟩🟩 4/5
+ *   Think you can beat me? https://app.gaelgrounds.ie
+ */
+export function buildShareText(quizDate: string, results: boolean[], score: number, total: number): string {
+  const [y, m, d] = quizDate.split('-').map(Number)
+  const dateLabel = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IE', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  })
+  const squares = results.map((right) => (right ? '🟩' : '🟥')).join('')
+  return `GaelGrounds Daily Trivia · ${dateLabel}\n${squares} ${score}/${total}\nThink you can beat me? ${TRIVIA_SHARE_URL}`
+}
