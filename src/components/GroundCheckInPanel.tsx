@@ -1,10 +1,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
-import { useAchievements } from '../hooks/useAchievements'
 import { formatShortDate } from '../lib/format'
-import type { AchievementDefinition } from '../lib/achievements'
-import AchievementUnlockedModal from './AchievementUnlockedModal'
 
 type Visit = {
   id: string
@@ -14,15 +11,15 @@ type Visit = {
   display_name: string | null
 }
 
+// Visits here are logged only as a side effect of checking in to a match
+// played at this ground (see the `log_ground_visit_after_match_attendance`
+// trigger) -- this panel is read-only / photos-only, with no way to create a
+// standalone visit. Check in via the match page instead.
 export default function GroundCheckInPanel({ groundId }: { groundId: string }) {
   const { user } = useAuth()
-  const { evaluate } = useAchievements(user?.id)
   const [visits, setVisits] = useState<Visit[]>([])
   const [myVisitId, setMyVisitId] = useState<string | null>(null)
-  const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [unlockedAchievements, setUnlockedAchievements] = useState<AchievementDefinition[] | null>(null)
   const [photoUrls, setPhotoUrls] = useState<string[]>([])
   const [myPhotoUrls, setMyPhotoUrls] = useState<string[]>([])
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
@@ -86,37 +83,11 @@ export default function GroundCheckInPanel({ groundId }: { groundId: string }) {
     }
   }, [groundId, loadVisits, user])
 
-  async function handleCheckIn() {
-    if (!user) return
-    setBusy(true)
-    const { error } = await supabase
-      .from('user_visits')
-      .insert({ ground_id: groundId, user_id: user.id, notes: notes.trim() || null })
-    // Refresh directly rather than waiting on the realtime echo -- see
-    // CheckInPanel.tsx's handleCheckIn for why (button could otherwise get
-    // stuck showing the pre-check-in state on a slow/missed realtime event).
-    await loadVisits()
-    if (!error) {
-      setNotes('')
-      const newlyUnlocked = await evaluate()
-      if (newlyUnlocked.length > 0) setUnlockedAchievements(newlyUnlocked)
-    }
-    setBusy(false)
-  }
-
-  async function handleUndo() {
-    if (!myVisitId) return
-    setBusy(true)
-    await supabase.from('user_visits').delete().eq('id', myVisitId)
-    await loadVisits()
-    // Same reasoning as CheckInPanel.tsx's handleCheckOut -- evaluate()
-    // revokes as well as grants, so undo has to call it too.
-    await evaluate()
-    setBusy(false)
-  }
-
   async function addPhoto(file: File) {
-    if (!user) return
+    // Only attaches to an existing visit (created by checking in to a match
+    // here) -- no standalone `user_visits` row gets created from this page,
+    // so this is a no-op guard rather than a new check-in path.
+    if (!user || !myVisitId) return
     setUploadingPhoto(true)
     setPhotoError(null)
     try {
@@ -130,14 +101,7 @@ export default function GroundCheckInPanel({ groundId }: { groundId: string }) {
       const { data: publicUrlData } = supabase.storage.from('ground-photos').getPublicUrl(path)
       const url = publicUrlData.publicUrl
 
-      // Photos attach to the uploader's user_visits row for this ground --
-      // uploading one without having checked in yet creates that row (with
-      // no note), same as GroundPhotoService/addPhoto on iOS.
-      if (myVisitId) {
-        await supabase.from('user_visits').update({ photo_urls: [...myPhotoUrls, url] }).eq('id', myVisitId)
-      } else {
-        await supabase.from('user_visits').insert({ ground_id: groundId, user_id: user.id, notes: null, photo_urls: [url] })
-      }
+      await supabase.from('user_visits').update({ photo_urls: [...myPhotoUrls, url] }).eq('id', myVisitId)
       await loadVisits()
     } catch {
       setPhotoError("Upload failed — please try again.")
@@ -155,28 +119,7 @@ export default function GroundCheckInPanel({ groundId }: { groundId: string }) {
         </div>
       </div>
 
-      {user && !loading && !myVisitId && (
-        <div className="checkin-form">
-          <input
-            type="text"
-            placeholder="Add a note (optional) — e.g. 'Here for the Munster final'"
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-          <button className="btn btn-primary btn-lg" disabled={busy} onClick={handleCheckIn}>
-            📍 Check in here
-          </button>
-        </div>
-      )}
-      {user && !loading && myVisitId && (
-        <button className="btn btn-outline" disabled={busy} onClick={handleUndo}>
-          ✓ Checked in — tap to undo
-        </button>
-      )}
-
-      {unlockedAchievements && (
-        <AchievementUnlockedModal achievements={unlockedAchievements} onClose={() => setUnlockedAchievements(null)} />
-      )}
+      {user && !loading && myVisitId && <p className="muted small">✓ You checked in to a game played here</p>}
 
       <div className="ground-photos">
         <div className="ground-photos-header">
@@ -184,7 +127,7 @@ export default function GroundCheckInPanel({ groundId }: { groundId: string }) {
             <h4>Photos</h4>
             <p className="muted small">Shared by fans who've been here</p>
           </div>
-          {user && (
+          {user && myVisitId && (
             <label className="btn btn-outline btn-sm ground-photo-upload">
               📷 Add photo
               <input

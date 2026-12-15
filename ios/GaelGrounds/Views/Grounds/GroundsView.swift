@@ -26,7 +26,7 @@ struct GroundsView: View {
                 Text(
                     visitedCount > 0
                         ? "You've visited \(visitedCount) of \(grounds.count) grounds."
-                        : "Browse every intercounty ground and check in when you visit."
+                        : "Browse every intercounty ground — check in to a game to mark it visited."
                 )
                 .foregroundStyle(.secondary)
 
