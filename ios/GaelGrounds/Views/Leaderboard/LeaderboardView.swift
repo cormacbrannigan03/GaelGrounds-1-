@@ -17,10 +17,14 @@ struct LeaderboardView: View {
         case bronze   = "Most Bronze"
         case silver   = "Most Silver"
         case gold     = "Top Gold"
+        case quizDaily   = "Daily Quiz Leader"
+        case quizWeekly  = "Weekly Quiz Leader"
+        case quizAllTime = "All-Time Quiz Leader"
 
         var province: Province? {
             switch self {
-            case .overall, .myCounty, .bronze, .silver, .gold: return nil
+            case .overall, .myCounty, .bronze, .silver, .gold,
+                 .quizDaily, .quizWeekly, .quizAllTime: return nil
             case .ulster:   return .ulster
             case .munster:  return .munster
             case .leinster: return .leinster
@@ -33,6 +37,17 @@ struct LeaderboardView: View {
             case .bronze: return .bronze
             case .silver: return .silver
             case .gold: return .gold
+            default: return nil
+            }
+        }
+
+        /// Quiz tabs rank Daily Trivia points (trivia_leaderboard RPC)
+        /// instead of match/ground data.
+        var quizPeriod: TriviaPeriod? {
+            switch self {
+            case .quizDaily: return .daily
+            case .quizWeekly: return .weekly
+            case .quizAllTime: return .allTime
             default: return nil
             }
         }
@@ -75,6 +90,16 @@ struct LeaderboardView: View {
     @State private var sortBy:    SortKey = .matches
     @State private var scope:     Scope   = .everyone
     @State private var selectedSport: SportCode?
+    @State private var quizRows: [String: [TriviaLeaderboardRow]] = [:]
+    @State private var isLoadingQuiz = false
+    @State private var quizLoadFailed = false
+
+    private var displayedQuiz: [TriviaLeaderboardRow] {
+        guard let period = activeTab.quizPeriod else { return [] }
+        let rows = quizRows[period.rawValue] ?? []
+        guard scope == .friends else { return rows }
+        return rows.filter { $0.userId == auth.userId || friendIds.contains($0.userId) }
+    }
 
     // MARK: - Entries, recomputed from `raw` + `selectedSport`
 
@@ -278,12 +303,14 @@ struct LeaderboardView: View {
                         .buttonStyle(.plain)
                     }
 
-                    Picker("Sport", selection: $selectedSport) {
-                        Text("🏐🏑 Combined").tag(SportCode?.none)
-                        Text("Football").tag(SportCode?.some(.gaelicFootball))
-                        Text("Hurling").tag(SportCode?.some(.hurling))
+                    if activeTab.quizPeriod == nil {
+                        Picker("Sport", selection: $selectedSport) {
+                            Text("🏐🏑 Combined").tag(SportCode?.none)
+                            Text("Football").tag(SportCode?.some(.gaelicFootball))
+                            Text("Hurling").tag(SportCode?.some(.hurling))
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
 
                     Picker("Scope", selection: $scope) {
                         ForEach(Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -297,7 +324,9 @@ struct LeaderboardView: View {
                         .pickerStyle(.segmented)
                     }
 
-                    if isLoading {
+                    if let period = activeTab.quizPeriod {
+                        quizContent(period)
+                    } else if isLoading {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                     } else if displayed.isEmpty {
                         Text(emptyMessage)
@@ -330,10 +359,77 @@ struct LeaderboardView: View {
             FriendProfileView(userId: route.id)
         }
         .task { await load() }
-        .refreshable { await load() }
+        .task(id: activeTab) { await loadQuizIfNeeded() }
+        .refreshable {
+            await load()
+            await loadQuizIfNeeded()
+        }
         .countyBackground(supportedCounty.countyName)
         .sheet(isPresented: $showingPaywall) {
             PremiumPaywallView(reason: "Only Premium members appear on the leaderboard.")
+        }
+    }
+
+    @ViewBuilder
+    private func quizContent(_ period: TriviaPeriod) -> some View {
+        Text("1 point per correct answer in the Daily Trivia on the Home tab\(period == .weekly ? " · week runs Monday to Sunday" : "").")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+        if isLoadingQuiz && quizRows[period.rawValue] == nil {
+            ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+        } else if quizLoadFailed {
+            Text("Couldn't load the quiz leaderboard. Pull to refresh.")
+                .foregroundStyle(.secondary)
+                .padding(.top, 40)
+        } else if displayedQuiz.isEmpty {
+            Text(quizEmptyMessage(period))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 40)
+        } else {
+            VStack(spacing: 8) {
+                ForEach(Array(displayedQuiz.enumerated()), id: \.element.id) { index, row in
+                    NavigationLink(value: FriendProfileRoute(id: row.userId)) {
+                        QuizLeaderboardRow(
+                            rank: index + 1,
+                            row: row,
+                            period: period,
+                            isCurrentUser: row.userId == auth.userId
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(row.userId == auth.userId)
+                }
+            }
+        }
+    }
+
+    private func quizEmptyMessage(_ period: TriviaPeriod) -> String {
+        if scope == .friends && friendIds.isEmpty {
+            return "Add some friends to see how you compare against them."
+        }
+        switch period {
+        case .daily: return "Nobody has played today's quiz yet."
+        case .weekly: return "No quizzes played this week yet."
+        case .allTime: return "No quizzes played yet."
+        }
+    }
+
+    /// Fetched each time a quiz tab is opened -- the daily board changes all day.
+    private func loadQuizIfNeeded() async {
+        guard let period = activeTab.quizPeriod else { return }
+        isLoadingQuiz = true
+        quizLoadFailed = false
+        defer { isLoadingQuiz = false }
+        do {
+            quizRows[period.rawValue] = try await TriviaService.leaderboard(period)
+        } catch is CancellationError {
+            return
+        } catch {
+            print("Quiz leaderboard load failed: \(error)")
+            quizLoadFailed = quizRows[period.rawValue] == nil
         }
     }
 
@@ -544,6 +640,75 @@ private struct LeaderboardRow: View {
                     .font(.title3.bold())
                     .foregroundStyle(.brandGreenLight)
                 Text(primaryLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(isCurrentUser
+                    ? Color.brandGold.opacity(0.12)
+                    : Color(.secondarySystemBackground))
+                .overlay {
+                    if isCurrentUser {
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.brandGold.opacity(0.5), lineWidth: 1)
+                    }
+                }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Quiz row
+
+private struct QuizLeaderboardRow: View {
+    let rank: Int
+    let row: TriviaLeaderboardRow
+    let period: TriviaPeriod
+    let isCurrentUser: Bool
+
+    private var rankLabel: String {
+        switch rank {
+        case 1: return "🥇"
+        case 2: return "🥈"
+        case 3: return "🥉"
+        default: return "\(rank)"
+        }
+    }
+
+    private var detail: String {
+        if period == .daily {
+            return row.perfectScores > 0 ? "Perfect score" : "\(row.points)/5 correct"
+        }
+        return "\(row.quizzesPlayed) \(row.quizzesPlayed == 1 ? "quiz" : "quizzes") · \(row.perfectScores) perfect"
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(rankLabel)
+                .font(rank <= 3 ? .title2 : .body.bold())
+                .frame(width: 36, alignment: .center)
+                .foregroundStyle(rank <= 3 ? .primary : .secondary)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.displayName)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("\(row.points)")
+                    .font(.title3.bold())
+                    .foregroundStyle(.brandGreenLight)
+                Text("pts")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
