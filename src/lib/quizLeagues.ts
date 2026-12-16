@@ -18,7 +18,7 @@ export type QuizLeague = {
 
 export type PublicQuizLeague = { id: string; name: string; member_count: number; is_member: boolean }
 
-export const LEAGUE_JOIN_URL = 'https://app.gaelgrounds.ie/leaderboard?join='
+export const LEAGUE_JOIN_URL = 'https://app.gaelgrounds.ie/leagues?join='
 
 function messageOf(error: { message?: string } | null, fallback: string) {
   const m = error?.message ?? ''

@@ -164,7 +164,7 @@ struct QuizLeague: Decodable, Identifiable, Hashable {
     let isPublic: Bool
 
     var inviteURL: URL {
-        URL(string: "https://app.gaelgrounds.ie/leaderboard?join=\(joinCode)")!
+        URL(string: "https://app.gaelgrounds.ie/leagues?join=\(joinCode)")!
     }
 }
 

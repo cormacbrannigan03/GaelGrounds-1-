@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import {
@@ -11,7 +11,6 @@ import {
   type Tier,
 } from '../lib/leaderboard'
 import { SPORT_ICONS, SPORT_LABELS } from '../lib/format'
-import QuizLeagues from '../components/QuizLeagues'
 import { fetchTriviaLeaderboard, type TriviaLeaderboardRow, type TriviaPeriod } from '../lib/trivia'
 
 type SortKey = 'matches' | 'grounds'
@@ -240,13 +239,16 @@ export default function Leaderboard() {
     ...QUIZ_TABS.map((t) => ({ key: t.key, label: t.label })),
   ]
 
+  // Invite links shared before Quiz Leagues had its own page pointed here.
+  const legacyJoinCode = searchParams.get('join')
+  if (legacyJoinCode) return <Navigate to={`/leagues?join=${encodeURIComponent(legacyJoinCode)}`} replace />
+
   return (
     <div className="page">
       <div className="page-header">
         <h1>Leaderboard</h1>
       </div>
 
-      <QuizLeagues />
 
       {user && !quizTab && !isPremium && (
         <Link to="/premium" className="card leaderboard-premium-banner">
