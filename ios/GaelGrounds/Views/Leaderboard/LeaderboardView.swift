@@ -289,8 +289,6 @@ struct LeaderboardView: View {
             // MARK: Content
             ScrollView {
                 VStack(spacing: 14) {
-                    QuizLeaguesSection()
-
                     // Quiz boards list everyone who plays, so the Premium prompt is
                     // only for the check-in leaderboards.
                     if activeTab.quizPeriod == nil && !premium.isPremium {
@@ -737,7 +735,27 @@ private struct QuizLeaderboardRow: View {
 
 // MARK: - Quiz leagues
 
-/// "Quiz Leagues" at the top of the Leaderboard: FPL-style private (code /
+/// The Leagues tab (between Leaderboard and Profile), matching the website's
+/// Quiz Leagues page.
+struct QuizLeaguesView: View {
+    @EnvironmentObject private var supportedCounty: SupportedCountyStore
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Create a league for your friends, club or family — or join a public one — and compete on the Daily Trivia. Private leagues are joined with a code; public leagues are open to everyone.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                QuizLeaguesSection()
+            }
+            .padding()
+        }
+        .navigationTitle("Quiz Leagues")
+        .countyBackground(supportedCounty.countyName)
+    }
+}
+
+/// "Quiz Leagues" section (shown on the Leagues tab): FPL-style private (code /
 /// invite link) and public (browsable) leagues ranked on Daily Trivia
 /// points. Mirrors src/components/QuizLeagues.tsx on the website.
 private struct QuizLeaguesSection: View {

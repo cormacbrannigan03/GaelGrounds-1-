@@ -16,7 +16,8 @@ struct MainTabView: View {
         .init(tag: 2, label: "Grounds",     icon: "mappin.and.ellipse"),
         .init(tag: 3, label: "Counties",    icon: "flag.fill"),
         .init(tag: 4, label: "Leaderboard", icon: "trophy.fill"),
-        .init(tag: 5, label: "Profile",     icon: "person.crop.circle"),
+        .init(tag: 5, label: "Leagues",     icon: "person.3.fill"),
+        .init(tag: 6, label: "Profile",     icon: "person.crop.circle"),
     ]
 
     var body: some View {
@@ -43,11 +44,15 @@ struct MainTabView: View {
                     .opacity(selectedTab == 4 ? 1 : 0)
                     .allowsHitTesting(selectedTab == 4)
 
+                NavigationStack { QuizLeaguesView() }
+                    .opacity(selectedTab == 5 ? 1 : 0)
+                    .allowsHitTesting(selectedTab == 5)
+
                 NavigationStack {
                     if auth.isSignedIn { ProfileView() } else { AuthView() }
                 }
-                .opacity(selectedTab == 5 ? 1 : 0)
-                .allowsHitTesting(selectedTab == 5)
+                .opacity(selectedTab == 6 ? 1 : 0)
+                .allowsHitTesting(selectedTab == 6)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -62,6 +67,8 @@ struct MainTabView: View {
                                 .font(.system(size: 19, weight: selectedTab == tab.tag ? .semibold : .regular))
                             Text(tab.label)
                                 .font(.system(size: 9, weight: .medium))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
                         }
                         .foregroundStyle(selectedTab == tab.tag ? Color.brandGreen : Color.secondary)
                         .frame(maxWidth: .infinity)

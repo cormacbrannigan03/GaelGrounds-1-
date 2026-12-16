@@ -7,6 +7,7 @@ const LINKS = [
   { to: '/grounds', label: 'Grounds' },
   { to: '/counties', label: 'Counties' },
   { to: '/leaderboard', label: 'Leaderboard' },
+  { to: '/leagues', label: 'Quiz Leagues' },
   { to: '/premium', label: 'Premium' },
   { to: '/friends', label: 'Friends' },
   { to: '/profile', label: 'Profile' },
