@@ -11,6 +11,7 @@ import {
   type Tier,
 } from '../lib/leaderboard'
 import { SPORT_ICONS, SPORT_LABELS } from '../lib/format'
+import AdBanner from '../components/AdBanner'
 import { fetchTriviaLeaderboard, type TriviaLeaderboardRow, type TriviaPeriod } from '../lib/trivia'
 
 type SortKey = 'matches' | 'grounds'
@@ -380,6 +381,8 @@ export default function Leaderboard() {
           ))}
         </ul>
       )}
+
+      <AdBanner />
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import MatchCard, { type MatchCardData } from '../components/MatchCard'
 import DailyTrivia from '../components/DailyTrivia'
+import AdBanner from '../components/AdBanner'
 import { fixtureSortTime, todayInIreland } from '../lib/format'
 
 export default function Dashboard() {
@@ -179,6 +180,8 @@ export default function Dashboard() {
           </div>
         )}
       </section>
+
+      <AdBanner />
     </div>
   )
 }
