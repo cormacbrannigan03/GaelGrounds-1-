@@ -289,6 +289,8 @@ struct LeaderboardView: View {
             // MARK: Content
             ScrollView {
                 VStack(spacing: 14) {
+                    QuizLeaguesSection()
+
                     // Quiz boards list everyone who plays, so the Premium prompt is
                     // only for the check-in leaderboards.
                     if activeTab.quizPeriod == nil && !premium.isPremium {
@@ -730,5 +732,473 @@ private struct QuizLeaderboardRow: View {
                 }
         }
         .contentShape(Rectangle())
+    }
+}
+
+// MARK: - Quiz leagues
+
+/// "Quiz Leagues" at the top of the Leaderboard: FPL-style private (code /
+/// invite link) and public (browsable) leagues ranked on Daily Trivia
+/// points. Mirrors src/components/QuizLeagues.tsx on the website.
+private struct QuizLeaguesSection: View {
+    @EnvironmentObject private var auth: AuthViewModel
+
+    @State private var leagues: [QuizLeague] = []
+    @State private var selectedId: UUID?
+    @State private var period: TriviaPeriod = .weekly
+    @State private var table: [TriviaLeaderboardRow]?
+    @State private var sheet: LeagueActionSheet.Kind?
+    @State private var pending: PendingAction?
+    @State private var errorMessage: String?
+    @State private var notice: String?
+    @State private var isBusy = false
+
+    private enum PendingAction: Identifiable {
+        case leave(QuizLeague)
+        case delete(QuizLeague)
+        case report(QuizLeague)
+
+        var id: String {
+            switch self {
+            case .leave(let l): return "leave-\(l.id)"
+            case .delete(let l): return "delete-\(l.id)"
+            case .report(let l): return "report-\(l.id)"
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .leave(let l): return "Leave \u{201C}\(l.name)\u{201D}?"
+            case .delete(let l): return "Delete \u{201C}\(l.name)\u{201D} for everyone? This can't be undone."
+            case .report(let l): return "Report \u{201C}\(l.name)\u{201D} as offensive? The GaelGrounds team will review it."
+            }
+        }
+
+        var buttonTitle: String {
+            switch self {
+            case .leave: return "Leave league"
+            case .delete: return "Delete league"
+            case .report: return "Report league"
+            }
+        }
+    }
+
+    private var selected: QuizLeague? {
+        leagues.first { $0.id == selectedId }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("🏆 Quiz Leagues").font(.title3.bold())
+
+            if !auth.isSignedIn {
+                Text("Create a league with your friends, club or family and compete on the Daily Trivia. Sign in on the Profile tab to create or join one.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 8) {
+                    Button("+ Create") { sheet = .create }
+                    Button("Join with code") { sheet = .join }
+                    Button("Browse public") { sheet = .browse }
+                }
+                .buttonStyle(.bordered)
+                .tint(.brandGreenLight)
+                .font(.caption.bold())
+
+                if let errorMessage {
+                    Text(errorMessage).font(.caption).foregroundStyle(.red)
+                }
+                if let notice {
+                    Text(notice).font(.caption.bold()).foregroundStyle(.brandGreenLight)
+                }
+
+                if leagues.isEmpty {
+                    Text("You're not in any leagues yet. Create one and share the code with your friends, or browse the public leagues.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(leagues) { league in
+                                Button {
+                                    selectedId = league.id
+                                } label: {
+                                    Text((league.isPublic ? "🌍 " : "🔒 ") + league.name)
+                                        .font(.subheadline.bold())
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(
+                                            league.id == selectedId ? Color.brandGreen : Color(.secondarySystemBackground),
+                                            in: Capsule()
+                                        )
+                                        .foregroundStyle(league.id == selectedId ? .white : .primary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    if let league = selected {
+                        detail(league)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .gaelCard(cornerRadius: 14)
+        .task(id: auth.userId) { await loadLeagues() }
+        .task(id: "\(selectedId?.uuidString ?? "-")|\(period.rawValue)") { await loadTable() }
+        .sheet(item: $sheet) { kind in
+            LeagueActionSheet(kind: kind) { leagueId, message in
+                sheet = nil
+                notice = message
+                Task { await loadLeagues(select: leagueId) }
+            }
+        }
+        .confirmationDialog(
+            pending?.title ?? "",
+            isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+            titleVisibility: .visible,
+            presenting: pending
+        ) { action in
+            Button(action.buttonTitle, role: .destructive) {
+                Task { await perform(action) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ league: QuizLeague) -> some View {
+        HStack(alignment: .center) {
+            Text("\(league.isPublic ? "Public" : "Private") · \(league.memberCount) \(league.memberCount == 1 ? "member" : "members") · Code \(league.joinCode)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            ShareLink(
+                item: league.inviteURL,
+                message: Text("Join my GaelGrounds quiz league \u{201C}\(league.name)\u{201D} — code \(league.joinCode)")
+            ) {
+                Label("Invite", systemImage: "square.and.arrow.up").font(.caption.bold())
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.brandGreenLight)
+        }
+
+        Picker("Period", selection: $period) {
+            Text("Today").tag(TriviaPeriod.daily)
+            Text("This week").tag(TriviaPeriod.weekly)
+            Text("All time").tag(TriviaPeriod.allTime)
+        }
+        .pickerStyle(.segmented)
+
+        if let table {
+            VStack(spacing: 8) {
+                ForEach(Array(table.enumerated()), id: \.element.id) { index, row in
+                    QuizLeaderboardRow(
+                        rank: index + 1,
+                        row: row,
+                        period: period,
+                        isCurrentUser: row.userId == auth.userId
+                    )
+                }
+            }
+        } else {
+            ProgressView().frame(maxWidth: .infinity)
+        }
+
+        HStack(spacing: 16) {
+            Spacer()
+            if league.isOwner {
+                Button(league.isPublic ? "Make private" : "Make public") {
+                    Task { await togglePublic(league) }
+                }
+            }
+            Button("Leave league") { pending = .leave(league) }
+            if league.isOwner {
+                Button("Delete league", role: .destructive) { pending = .delete(league) }
+            } else {
+                Button("Report league") { pending = .report(league) }
+            }
+        }
+        .font(.caption.bold())
+        .disabled(isBusy)
+    }
+
+    private func loadLeagues(select: UUID? = nil) async {
+        guard auth.isSignedIn else {
+            leagues = []
+            selectedId = nil
+            return
+        }
+        do {
+            let mine = try await QuizLeagueService.myLeagues()
+            leagues = mine
+            if let select {
+                selectedId = select
+            } else if let current = selectedId, mine.contains(where: { $0.id == current }) {
+                // keep the current selection
+            } else {
+                selectedId = mine.first?.id
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Couldn't load your leagues.")
+        }
+    }
+
+    private func loadTable() async {
+        guard let leagueId = selectedId else {
+            table = nil
+            return
+        }
+        table = nil
+        do {
+            table = try await QuizLeagueService.table(leagueId: leagueId, period: period)
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Couldn't load the league table.")
+        }
+    }
+
+    private func togglePublic(_ league: QuizLeague) async {
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            try await QuizLeagueService.setPublic(leagueId: league.id, isPublic: !league.isPublic)
+            await loadLeagues(select: league.id)
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Couldn't update the league.")
+        }
+    }
+
+    private func perform(_ action: PendingAction) async {
+        isBusy = true
+        errorMessage = nil
+        notice = nil
+        defer { isBusy = false }
+        do {
+            switch action {
+            case .leave(let league):
+                try await QuizLeagueService.leave(leagueId: league.id)
+                selectedId = nil
+                await loadLeagues()
+            case .delete(let league):
+                try await QuizLeagueService.delete(leagueId: league.id)
+                selectedId = nil
+                await loadLeagues()
+            case .report(let league):
+                try await QuizLeagueService.report(leagueId: league.id)
+                notice = "Thanks — the GaelGrounds team will review this league."
+            }
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Something went wrong. Please try again.")
+        }
+    }
+}
+
+/// Create / join-with-code / browse-public sheet for quiz leagues.
+private struct LeagueActionSheet: View {
+    enum Kind: String, Identifiable {
+        case create, join, browse
+        var id: String { rawValue }
+    }
+
+    let kind: Kind
+    /// Called with the league to select and an optional message to show.
+    let onFinished: (UUID, String?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var isPublic = false
+    @State private var code = ""
+    @State private var search = ""
+    @State private var results: [PublicQuizLeague]?
+    @State private var reportedIds: Set<UUID> = []
+    @State private var isBusy = false
+    @State private var errorMessage: String?
+
+    private static let consent = "Joining a league shows your display name and Daily Trivia scores to that league's members."
+
+    private var title: String {
+        switch kind {
+        case .create: return "Create a league"
+        case .join: return "Join a league"
+        case .browse: return "Public leagues"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                content
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage).foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .task(id: search) {
+            guard kind == .browse else { return }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard !Task.isCancelled else { return }
+            await runBrowse()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch kind {
+        case .create:
+            Section {
+                TextField("League name, e.g. Ardee Lads", text: $name)
+                Picker("Visibility", selection: $isPublic) {
+                    Text("🔒 Private").tag(false)
+                    Text("🌍 Public").tag(true)
+                }
+                .pickerStyle(.segmented)
+            } footer: {
+                Text((isPublic
+                      ? "Public leagues are listed for anyone to find and join. You can still invite people with the code. "
+                      : "Private leagues can only be joined with the code or invite link. ") + Self.consent)
+            }
+            Section {
+                Button {
+                    Task { await createLeague() }
+                } label: {
+                    Text("Create league").frame(maxWidth: .infinity)
+                }
+                .disabled(isBusy || name.trimmingCharacters(in: .whitespacesAndNewlines).count < 3)
+            }
+        case .join:
+            Section {
+                TextField("6-character code", text: $code)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .font(.title3.monospaced().bold())
+            } footer: {
+                Text(Self.consent)
+            }
+            Section {
+                Button {
+                    Task { await joinWithCode() }
+                } label: {
+                    Text("Join league").frame(maxWidth: .infinity)
+                }
+                .disabled(isBusy || code.trimmingCharacters(in: .whitespacesAndNewlines).count != 6)
+            }
+        case .browse:
+            Section {
+                TextField("Search public leagues", text: $search)
+            } footer: {
+                Text(Self.consent)
+            }
+            Section {
+                if let results {
+                    if results.isEmpty {
+                        Text(search.isEmpty ? "No public leagues yet — create the first!" : "No public leagues match that search.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(results) { league in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(league.name).font(.subheadline.bold())
+                                    Text("\(league.memberCount) \(league.memberCount == 1 ? "member" : "members")")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if reportedIds.contains(league.id) {
+                                    Text("Reported").font(.caption).foregroundStyle(.secondary)
+                                } else {
+                                    Button("Report") { Task { await report(league) } }
+                                        .font(.caption)
+                                        .buttonStyle(.borderless)
+                                }
+                                if league.isMember {
+                                    Button("View") { onFinished(league.id, nil) }
+                                        .buttonStyle(.borderless)
+                                } else {
+                                    Button("Join") { Task { await joinPublic(league) } }
+                                        .buttonStyle(.borderless)
+                                        .disabled(isBusy)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    ProgressView()
+                }
+            }
+        }
+    }
+
+    private func createLeague() async {
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let league = try await QuizLeagueService.create(
+                name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                isPublic: isPublic
+            )
+            onFinished(league.id, "League created! Share code \(league.joinCode) to invite people.")
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Couldn't create the league. Please try again.")
+        }
+    }
+
+    private func joinWithCode() async {
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let league = try await QuizLeagueService.join(code: code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())
+            onFinished(league.id, nil)
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Couldn't join that league. Please try again.")
+        }
+    }
+
+    private func joinPublic(_ league: PublicQuizLeague) async {
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let joined = try await QuizLeagueService.joinPublic(leagueId: league.id)
+            onFinished(joined.id, nil)
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Couldn't join that league. Please try again.")
+        }
+    }
+
+    private func report(_ league: PublicQuizLeague) async {
+        do {
+            try await QuizLeagueService.report(leagueId: league.id)
+            reportedIds.insert(league.id)
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Couldn't send the report.")
+        }
+    }
+
+    private func runBrowse() async {
+        do {
+            results = try await QuizLeagueService.browse(search: search.trimmingCharacters(in: .whitespacesAndNewlines))
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = QuizLeagueService.message(error, fallback: "Couldn't load public leagues.")
+        }
     }
 }

@@ -147,3 +147,115 @@ enum TriviaService {
         return h > 0 ? "\(h)h \(m)m" : "\(m)m"
     }
 }
+
+// MARK: - Quiz leagues
+
+/// FPL-style quiz leagues: private (join with the 6-character code / invite
+/// link) or public (listed under "Browse public"), each with its own Daily
+/// Trivia table. Rules live in the database RPCs
+/// (supabase/migrations/20261216010000_quiz_leagues.sql); mirrors
+/// src/lib/quizLeagues.ts on the website.
+struct QuizLeague: Decodable, Identifiable, Hashable {
+    let id: UUID
+    let name: String
+    let joinCode: String
+    let memberCount: Int
+    let isOwner: Bool
+    let isPublic: Bool
+
+    var inviteURL: URL {
+        URL(string: "https://app.gaelgrounds.ie/leaderboard?join=\(joinCode)")!
+    }
+}
+
+struct PublicQuizLeague: Decodable, Identifiable {
+    let id: UUID
+    let name: String
+    let memberCount: Int
+    let isMember: Bool
+}
+
+struct QuizLeagueRef: Decodable {
+    let id: UUID
+    let name: String
+    let joinCode: String
+}
+
+enum QuizLeagueService {
+    private struct LeagueIdParams: Encodable { let pLeagueId: UUID }
+
+    /// Our own RPC errors are written for people; anything else gets a fallback.
+    static func message(_ error: Error, fallback: String) -> String {
+        if let e = error as? PostgrestError,
+           e.message.range(of: "league|code|characters|choose|creator|member|full|private",
+                           options: [.regularExpression, .caseInsensitive]) != nil {
+            return e.message
+        }
+        return fallback
+    }
+
+    static func myLeagues() async throws -> [QuizLeague] {
+        try await Supa.client.rpc("my_quiz_leagues").execute().value
+    }
+
+    static func create(name: String, isPublic: Bool) async throws -> QuizLeagueRef {
+        struct Params: Encodable { let pName: String; let pIsPublic: Bool }
+        return try await Supa.client
+            .rpc("create_quiz_league", params: Params(pName: name, pIsPublic: isPublic))
+            .execute()
+            .value
+    }
+
+    static func join(code: String) async throws -> QuizLeagueRef {
+        struct Params: Encodable { let pCode: String }
+        return try await Supa.client
+            .rpc("join_quiz_league", params: Params(pCode: code))
+            .execute()
+            .value
+    }
+
+    static func joinPublic(leagueId: UUID) async throws -> QuizLeagueRef {
+        try await Supa.client
+            .rpc("join_public_quiz_league", params: LeagueIdParams(pLeagueId: leagueId))
+            .execute()
+            .value
+    }
+
+    static func browse(search: String) async throws -> [PublicQuizLeague] {
+        struct Params: Encodable { let pSearch: String }
+        return try await Supa.client
+            .rpc("browse_public_quiz_leagues", params: Params(pSearch: search))
+            .execute()
+            .value
+    }
+
+    static func table(leagueId: UUID, period: TriviaPeriod) async throws -> [TriviaLeaderboardRow] {
+        struct Params: Encodable { let pLeagueId: UUID; let pPeriod: String }
+        return try await Supa.client
+            .rpc("quiz_league_table", params: Params(pLeagueId: leagueId, pPeriod: period.rawValue))
+            .execute()
+            .value
+    }
+
+    static func leave(leagueId: UUID) async throws {
+        try await Supa.client.rpc("leave_quiz_league", params: LeagueIdParams(pLeagueId: leagueId)).execute()
+    }
+
+    static func delete(leagueId: UUID) async throws {
+        try await Supa.client.rpc("delete_quiz_league", params: LeagueIdParams(pLeagueId: leagueId)).execute()
+    }
+
+    static func setPublic(leagueId: UUID, isPublic: Bool) async throws {
+        struct Params: Encodable { let pLeagueId: UUID; let pIsPublic: Bool }
+        try await Supa.client
+            .rpc("set_quiz_league_public", params: Params(pLeagueId: leagueId, pIsPublic: isPublic))
+            .execute()
+    }
+
+    static func report(leagueId: UUID) async throws {
+        struct Params: Encodable { let pLeagueId: UUID; let pReason: String }
+        try await Supa.client
+            .rpc("report_quiz_league", params: Params(pLeagueId: leagueId, pReason: "Reported from the iOS app"))
+            .execute()
+    }
+}

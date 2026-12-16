@@ -11,6 +11,7 @@ import {
   type Tier,
 } from '../lib/leaderboard'
 import { SPORT_ICONS, SPORT_LABELS } from '../lib/format'
+import QuizLeagues from '../components/QuizLeagues'
 import { fetchTriviaLeaderboard, type TriviaLeaderboardRow, type TriviaPeriod } from '../lib/trivia'
 
 type SortKey = 'matches' | 'grounds'
@@ -245,6 +246,8 @@ export default function Leaderboard() {
         <h1>Leaderboard</h1>
       </div>
 
+      <QuizLeagues />
+
       {user && !quizTab && !isPremium && (
         <Link to="/premium" className="card leaderboard-premium-banner">
           Go Premium to appear on the check-in leaderboards →
@@ -252,12 +255,12 @@ export default function Leaderboard() {
       )}
 
       {quizTab ? (
-        <p className="muted small">
+        <p className="muted small leaderboard-note">
           Everyone who plays the Daily Trivia appears on the quiz leaderboards — no Premium needed. You can hide
           yourself any time in your Profile.
         </p>
       ) : (
-        <p className="muted small">Only Premium members who've opted in on their Profile appear on the check-in leaderboards.</p>
+        <p className="muted small leaderboard-note">Only Premium members who've opted in on their Profile appear on the check-in leaderboards.</p>
       )}
 
       {!quizTab && (
@@ -300,7 +303,7 @@ export default function Leaderboard() {
 
       {quizTab ? (
         <>
-          <p className="muted small leaderboard-quiz-note">
+          <p className="muted small leaderboard-quiz-note leaderboard-note">
             1 point per correct answer in the Daily Trivia on the home page
             {quizTab.period === 'weekly' ? ' · week runs Monday to Sunday' : ''}.{' '}
             <Link to="/" className="link">
