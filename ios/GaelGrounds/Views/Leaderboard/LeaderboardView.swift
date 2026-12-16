@@ -85,7 +85,6 @@ struct LeaderboardView: View {
     @State private var friendIds: Set<UUID> = []
     @State private var supportedCountyId: UUID?
     @State private var supportedCountyName: String?
-    @State private var isOptedIn = false
     @State private var isLoading = true
     @State private var activeTab: Tab     = .overall
     @State private var sortBy:    SortKey = .matches
@@ -290,16 +289,9 @@ struct LeaderboardView: View {
             // MARK: Content
             ScrollView {
                 VStack(spacing: 14) {
-                    if activeTab.quizPeriod != nil {
-                        // Quiz boards are open to every account that has opted in.
-                        if auth.isSignedIn && !isOptedIn {
-                            Text("Turn on “Appear on leaderboards” in your Profile to get ranked on the quiz.")
-                                .font(.footnote.bold())
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                                .background(Color.brandGold.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-                        }
-                    } else if !premium.isPremium {
+                    // Quiz boards list everyone who plays, so the Premium prompt is
+                    // only for the check-in leaderboards.
+                    if activeTab.quizPeriod == nil && !premium.isPremium {
                         Button { showingPaywall = true } label: {
                             HStack {
                                 Text("Go Premium to appear on the check-in leaderboards")
@@ -382,7 +374,7 @@ struct LeaderboardView: View {
 
     @ViewBuilder
     private func quizContent(_ period: TriviaPeriod) -> some View {
-        Text("1 point per correct answer in the Daily Trivia on the Home tab\(period == .weekly ? " · week runs Monday to Sunday" : ""). Everyone who's opted in on their Profile appears here — no Premium needed.")
+        Text("1 point per correct answer in the Daily Trivia on the Home tab\(period == .weekly ? " · week runs Monday to Sunday" : ""). Everyone who plays appears here — no Premium needed. You can hide yourself in your Profile.")
             .font(.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -507,7 +499,6 @@ struct LeaderboardView: View {
             let currentProfile = profiles.first { $0.id == auth.userId }
             supportedCountyId = currentProfile?.supportedCountyId
             supportedCountyName = currentProfile?.supportedCountyId.flatMap { countyNames[$0] }
-            isOptedIn = currentProfile?.leaderboardOptIn ?? false
 
             if let uid = auth.userId {
                 let friends = try await FriendService.fetchFriends(userId: uid)

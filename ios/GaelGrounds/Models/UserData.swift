@@ -15,6 +15,10 @@ struct UserProfile: Codable, Identifiable, Hashable {
     // publish someone's data. See LeaderboardView.swift's entries filter,
     // which requires both isPremium and this before including someone.
     var leaderboardOptIn: Bool = false
+    // Opt-out from the quiz leaderboards, which list everyone who plays the
+    // Daily Trivia (players are told so before the first question). Optional
+    // so decoding never fails if the column is missing; nil means not hidden.
+    var hideFromQuizLeaderboard: Bool?
     let createdAt: Date?
 }
 
@@ -37,6 +41,10 @@ struct UserProfileBestMatchUpdate: Encodable {
 
 struct UserProfileLeaderboardOptInUpdate: Encodable {
     let leaderboardOptIn: Bool
+}
+
+struct UserProfileQuizVisibilityUpdate: Encodable {
+    let hideFromQuizLeaderboard: Bool
 }
 
 struct SupportedCountyUpdate: Encodable {

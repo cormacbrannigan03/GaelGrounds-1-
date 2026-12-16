@@ -207,6 +207,7 @@ export type Database = {
           answers: number[]
           created_at: string
           id: string
+          listed_on_leaderboard: boolean
           question_ids: string[]
           quiz_date: string
           score: number
@@ -217,6 +218,7 @@ export type Database = {
           answers: number[]
           created_at?: string
           id?: string
+          listed_on_leaderboard?: boolean
           question_ids: string[]
           quiz_date: string
           score: number
@@ -227,6 +229,7 @@ export type Database = {
           answers?: number[]
           created_at?: string
           id?: string
+          listed_on_leaderboard?: boolean
           question_ids?: string[]
           quiz_date?: string
           score?: number
@@ -993,6 +996,7 @@ export type Database = {
           display_name: string | null
           id: string
           is_premium: boolean
+          hide_from_quiz_leaderboard: boolean
           leaderboard_opt_in: boolean
           premium_expires_at: string | null
           referral_code: string
@@ -1009,6 +1013,7 @@ export type Database = {
           display_name?: string | null
           id: string
           is_premium?: boolean
+          hide_from_quiz_leaderboard?: boolean
           leaderboard_opt_in?: boolean
           premium_expires_at?: string | null
           referral_code: string
@@ -1025,6 +1030,7 @@ export type Database = {
           display_name?: string | null
           id?: string
           is_premium?: boolean
+          hide_from_quiz_leaderboard?: boolean
           leaderboard_opt_in?: boolean
           premium_expires_at?: string | null
           referral_code?: string

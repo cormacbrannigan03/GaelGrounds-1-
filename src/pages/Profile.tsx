@@ -43,6 +43,8 @@ export default function Profile() {
   const [premiumExpiresAt, setPremiumExpiresAt] = useState<string | null>(null)
   const [leaderboardOptIn, setLeaderboardOptIn] = useState(false)
   const [savingLeaderboardOptIn, setSavingLeaderboardOptIn] = useState(false)
+  const [hideFromQuiz, setHideFromQuiz] = useState(false)
+  const [savingHideFromQuiz, setSavingHideFromQuiz] = useState(false)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [avatarError, setAvatarError] = useState<string | null>(null)
@@ -60,7 +62,9 @@ export default function Profile() {
       const [{ data: profile }, { data: visits }, { data: attendance }, { data: countyRows }, achievementState] = await Promise.all([
         supabase
           .from('user_profiles')
-          .select('display_name, best_match_id, avatar_url, is_premium, premium_expires_at, supported_county_id, leaderboard_opt_in')
+          .select(
+            'display_name, best_match_id, avatar_url, is_premium, premium_expires_at, supported_county_id, leaderboard_opt_in, hide_from_quiz_leaderboard',
+          )
           .eq('id', user!.id)
           .single(),
         supabase
@@ -90,6 +94,7 @@ export default function Profile() {
       setIsPremium(profile?.is_premium ?? false)
       setPremiumExpiresAt(profile?.premium_expires_at ?? null)
       setLeaderboardOptIn(profile?.leaderboard_opt_in ?? false)
+      setHideFromQuiz(profile?.hide_from_quiz_leaderboard ?? false)
       setCounties(countyRows ?? [])
       setSupportedCountyId(profile?.supported_county_id ?? '')
       setSavedSupportedCountyId(profile?.supported_county_id ?? '')
@@ -247,6 +252,18 @@ export default function Profile() {
     setSavingLeaderboardOptIn(false)
   }
 
+  // Quiz leaderboards list everyone who plays (they're told so before the
+  // first question); this is the opt-out. Matches ProfileView.swift.
+  async function setShowOnQuizLeaderboards(show: boolean) {
+    if (!user) return
+    const previous = hideFromQuiz
+    setHideFromQuiz(!show)
+    setSavingHideFromQuiz(true)
+    const { error } = await supabase.from('user_profiles').update({ hide_from_quiz_leaderboard: !show }).eq('id', user.id)
+    if (error) setHideFromQuiz(previous)
+    setSavingHideFromQuiz(false)
+  }
+
   async function toggleBestGame(matchId: string) {
     const newValue = bestMatchId === matchId ? null : matchId
     setBestMatchId(newValue)
@@ -380,27 +397,39 @@ export default function Profile() {
 
           <PremiumBadge isPremium={isPremium} premiumExpiresAt={premiumExpiresAt} />
 
-          {/* Shown to everyone: the quiz leaderboards are open to all accounts;
-              the check-in leaderboards additionally require Premium. */}
           <label className="card checkbox-label leaderboard-opt-in">
             <input
               type="checkbox"
-              checked={leaderboardOptIn}
-              disabled={savingLeaderboardOptIn}
-              onChange={(e) => setLeaderboardOptInValue(e.target.checked)}
+              checked={!hideFromQuiz}
+              disabled={savingHideFromQuiz}
+              onChange={(e) => setShowOnQuizLeaderboards(e.target.checked)}
             />
             <div>
-              <strong>Appear on leaderboards</strong>
+              <strong>Show me on quiz leaderboards</strong>
               <p className="muted small">
-                Your display name and Daily Trivia scores will be visible to every other GaelGrounds user on the quiz
-                leaderboards
-                {isPremium
-                  ? ', along with your match and ground stats on the check-in leaderboards'
-                  : '. With Premium, your match and ground stats appear on the check-in leaderboards too'}
-                . Off by default — you choose to turn this on.
+                Everyone who plays the Daily Trivia is listed on the quiz leaderboards with their display name and score.
+                Turn this off to hide yourself.
               </p>
             </div>
           </label>
+
+          {isPremium && (
+            <label className="card checkbox-label leaderboard-opt-in">
+              <input
+                type="checkbox"
+                checked={leaderboardOptIn}
+                disabled={savingLeaderboardOptIn}
+                onChange={(e) => setLeaderboardOptInValue(e.target.checked)}
+              />
+              <div>
+                <strong>Appear on check-in leaderboards</strong>
+                <p className="muted small">
+                  Your display name and match/ground stats will be visible to every other GaelGrounds user. Off by
+                  default — you choose to turn this on.
+                </p>
+              </div>
+            </label>
+          )}
 
           <Link to="/friends" className="card best-game-card friends-link">
             <strong>👥 Friends</strong>

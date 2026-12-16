@@ -2086,3 +2086,11 @@ label {
 .trivia-share-status {
   flex-basis: 100%;
 }
+
+.trivia-leaderboard-notice {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(var(--green-light-rgb), 0.08);
+  color: var(--muted);
+}

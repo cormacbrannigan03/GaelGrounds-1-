@@ -78,7 +78,6 @@ export default function Leaderboard() {
   const [rawData, setRawData] = useState<LeaderboardRawData | null>(null)
   const [friendIds, setFriendIds] = useState<Set<string>>(new Set())
   const [isPremium, setIsPremium] = useState(false)
-  const [optedIn, setOptedIn] = useState(false)
   const [sortBy, setSortBy] = useState<SortKey>('matches')
   const [scope, setScope] = useState<Scope>('everyone')
   const [sport, setSport] = useState<SportFilter>('combined')
@@ -100,7 +99,7 @@ export default function Leaderboard() {
       setLoading(true)
       const [loadedRawData, ownProfile, friendshipRows] = await Promise.all([
         fetchLeaderboardRawData(),
-        user ? supabase.from('user_profiles').select('is_premium, leaderboard_opt_in').eq('id', user.id).single() : Promise.resolve({ data: null }),
+        user ? supabase.from('user_profiles').select('is_premium').eq('id', user.id).single() : Promise.resolve({ data: null }),
         user
           ? supabase
               .from('friendships')
@@ -113,7 +112,6 @@ export default function Leaderboard() {
       if (cancelled) return
       setRawData(loadedRawData)
       setIsPremium(ownProfile?.data?.is_premium ?? false)
-      setOptedIn(ownProfile?.data?.leaderboard_opt_in ?? false)
       setFriendIds(
         new Set((friendshipRows.data ?? []).map((r) => (r.requester_id === user?.id ? r.addressee_id : r.requester_id))),
       )
@@ -247,12 +245,6 @@ export default function Leaderboard() {
         <h1>Leaderboard</h1>
       </div>
 
-      {user && quizTab && !optedIn && (
-        <Link to="/profile" className="card leaderboard-premium-banner">
-          Turn on “Appear on leaderboards” in your Profile to get ranked on the quiz →
-        </Link>
-      )}
-
       {user && !quizTab && !isPremium && (
         <Link to="/premium" className="card leaderboard-premium-banner">
           Go Premium to appear on the check-in leaderboards →
@@ -261,7 +253,8 @@ export default function Leaderboard() {
 
       {quizTab ? (
         <p className="muted small">
-          Everyone who's opted in on their Profile appears on the quiz leaderboards — no Premium needed.
+          Everyone who plays the Daily Trivia appears on the quiz leaderboards — no Premium needed. You can hide
+          yourself any time in your Profile.
         </p>
       ) : (
         <p className="muted small">Only Premium members who've opted in on their Profile appear on the check-in leaderboards.</p>

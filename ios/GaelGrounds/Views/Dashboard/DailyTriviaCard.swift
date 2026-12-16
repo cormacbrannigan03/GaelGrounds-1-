@@ -89,6 +89,12 @@ struct DailyTriviaCard: View {
                 Text("Five GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points count towards the daily, weekly and all-time quiz leaderboards.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                Label("By playing, your display name and score will appear on the quiz leaderboards for other GaelGrounds users. You can hide yourself any time in your Profile.", systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.brandGreenLight.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                 Button {
                     started = true
                 } label: {

@@ -78,6 +78,8 @@ struct ProfileView: View {
     @State private var bestMatchId: UUID?
     @State private var leaderboardOptIn = false
     @State private var isSavingLeaderboardOptIn = false
+    @State private var hideFromQuizLeaderboard = false
+    @State private var isSavingQuizVisibility = false
     @State private var showingDeleteAccountConfirmation = false
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
@@ -221,26 +223,39 @@ struct ProfileView: View {
                 }
                 .buttonStyle(.plain)
 
-                // Shown to everyone: the quiz leaderboards are open to all
-                // accounts; the check-in leaderboards additionally require Premium.
+                // Quiz leaderboards list everyone who plays (they're told so
+                // before the first question); this is the opt-out.
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle(isOn: Binding(
-                        get: { leaderboardOptIn },
-                        set: { newValue in Task { await setLeaderboardOptIn(newValue) } }
+                        get: { !hideFromQuizLeaderboard },
+                        set: { show in Task { await setShowOnQuizLeaderboards(show) } }
                     )) {
-                        Text("Appear on leaderboards").font(.subheadline.bold())
+                        Text("Show me on quiz leaderboards").font(.subheadline.bold())
                     }
-                    .disabled(isSavingLeaderboardOptIn)
-                    Text(
-                        premium.isPremium
-                            ? "Your display name and Daily Trivia scores will be visible to every other GaelGrounds user on the quiz leaderboards, along with your match and ground stats on the check-in leaderboards. Off by default — you choose to turn this on."
-                            : "Your display name and Daily Trivia scores will be visible to every other GaelGrounds user on the quiz leaderboards. With Premium, your match and ground stats appear on the check-in leaderboards too. Off by default — you choose to turn this on."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .disabled(isSavingQuizVisibility)
+                    Text("Everyone who plays the Daily Trivia is listed on the quiz leaderboards with their display name and score. Turn this off to hide yourself.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .padding()
                 .gaelCard(cornerRadius: 14)
+
+                if premium.isPremium {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle(isOn: Binding(
+                            get: { leaderboardOptIn },
+                            set: { newValue in Task { await setLeaderboardOptIn(newValue) } }
+                        )) {
+                            Text("Appear on check-in leaderboards").font(.subheadline.bold())
+                        }
+                        .disabled(isSavingLeaderboardOptIn)
+                        Text("Your display name and match/ground stats will be visible to every other GaelGrounds user. Off by default — you choose to turn this on.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding()
+                    .gaelCard(cornerRadius: 14)
+                }
 
                 if isLoading {
                     ProgressView().frame(maxWidth: .infinity)
@@ -515,6 +530,26 @@ struct ProfileView: View {
     /// appear on the public Leaderboard (App Store guideline 5.1.2).
     /// Reverts the toggle on failure so the UI never claims a state that
     /// didn't actually persist.
+    /// Opt-out from the quiz leaderboards. Reverts on failure, like
+    /// setLeaderboardOptIn below.
+    private func setShowOnQuizLeaderboards(_ show: Bool) async {
+        guard let userId = auth.userId else { return }
+        let previous = hideFromQuizLeaderboard
+        hideFromQuizLeaderboard = !show
+        isSavingQuizVisibility = true
+        defer { isSavingQuizVisibility = false }
+        do {
+            try await Supa.client
+                .from("user_profiles")
+                .update(UserProfileQuizVisibilityUpdate(hideFromQuizLeaderboard: !show))
+                .eq("id", value: userId)
+                .execute()
+        } catch {
+            hideFromQuizLeaderboard = previous
+            print("setShowOnQuizLeaderboards failed: \(error)")
+        }
+    }
+
     private func setLeaderboardOptIn(_ newValue: Bool) async {
         guard let userId = auth.userId else { return }
         let previous = leaderboardOptIn
@@ -662,6 +697,7 @@ struct ProfileView: View {
             savedSupportedCountyId = profile.supportedCountyId
             bestMatchId = profile.bestMatchId
             leaderboardOptIn = profile.leaderboardOptIn
+            hideFromQuizLeaderboard = profile.hideFromQuizLeaderboard ?? false
             if let name = profile.displayName {
                 displayName = name
                 savedName = name

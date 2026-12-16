@@ -264,6 +264,10 @@ export default function DailyTrivia() {
           Five GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points go
           towards the daily, weekly and all-time quiz leaderboards.
         </p>
+        <p className="small trivia-leaderboard-notice">
+          ℹ️ By playing, your display name and score will appear on the quiz leaderboards for other GaelGrounds users.
+          You can hide yourself any time in your <Link to="/profile">Profile</Link>.
+        </p>
         <button className="btn btn-primary" onClick={() => setStarted(true)}>
           Start today's quiz
         </button>
