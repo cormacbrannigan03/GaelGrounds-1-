@@ -29,7 +29,7 @@ struct DailyTriviaCard: View {
             HStack {
                 Text("Daily Trivia").font(.title3.bold())
                 Spacer()
-                Text("🧠 5 questions · once a day")
+                Text("🧠 8 questions · once a day")
                     .font(.caption.bold())
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
@@ -77,7 +77,7 @@ struct DailyTriviaCard: View {
     @ViewBuilder
     private var content: some View {
         if !auth.isSignedIn {
-            Text("Test your GAA knowledge with five new questions every day and climb the quiz leaderboard. Sign in on the Profile tab to play.")
+            Text("Test your GAA knowledge with eight new questions every day and climb the quiz leaderboard. Sign in on the Profile tab to play.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
         } else if isLoading {
@@ -86,7 +86,7 @@ struct DailyTriviaCard: View {
             if let attempt = quiz.attempt {
                 resultView(quiz: quiz, attempt: attempt)
             } else if !started {
-                Text("Five GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points count towards the daily, weekly and all-time quiz leaderboards.")
+                Text("Eight GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points count towards the daily, weekly and all-time quiz leaderboards.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Label("By playing, your display name and score will appear on the quiz leaderboards for other GaelGrounds users. You can hide yourself any time in your Profile.", systemImage: "info.circle")

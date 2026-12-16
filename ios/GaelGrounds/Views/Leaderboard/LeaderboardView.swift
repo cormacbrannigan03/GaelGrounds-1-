@@ -683,7 +683,7 @@ private struct QuizLeaderboardRow: View {
 
     private var detail: String {
         if period == .daily {
-            return row.perfectScores > 0 ? "Perfect score" : "\(row.points)/5 correct"
+            return row.perfectScores > 0 ? "Perfect score" : "\(row.points) correct"
         }
         return "\(row.quizzesPlayed) \(row.quizzesPlayed == 1 ? "quiz" : "quizzes") · \(row.perfectScores) perfect"
     }

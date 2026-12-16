@@ -131,7 +131,7 @@ export default function DailyTrivia() {
   const header = (
     <div className="trivia-header">
       <h2>Daily Trivia</h2>
-      <span className="trivia-badge">🧠 5 questions · once a day</span>
+      <span className="trivia-badge">🧠 8 questions · once a day</span>
     </div>
   )
 
@@ -139,7 +139,7 @@ export default function DailyTrivia() {
     return (
       <section className="trivia-card">
         {header}
-        <p className="muted">Test your GAA knowledge with five new questions every day and climb the quiz leaderboard.</p>
+        <p className="muted">Test your GAA knowledge with eight new questions every day and climb the quiz leaderboard.</p>
         <Link to="/auth" className="btn btn-primary">
           Sign in to play
         </Link>
@@ -261,7 +261,7 @@ export default function DailyTrivia() {
       <section className="trivia-card">
         {header}
         <p className="muted">
-          Five GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points go
+          Eight GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points go
           towards the daily, weekly and all-time quiz leaderboards.
         </p>
         <p className="small trivia-leaderboard-notice">

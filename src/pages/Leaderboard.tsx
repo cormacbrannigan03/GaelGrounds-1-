@@ -336,7 +336,7 @@ export default function Leaderboard() {
                       {quizTab.period === 'daily'
                         ? row.perfect_scores > 0
                           ? 'Perfect score'
-                          : `${row.points}/5 correct`
+                          : `${row.points} correct`
                         : `${row.quizzes_played} ${row.quizzes_played === 1 ? 'quiz' : 'quizzes'} · ${row.perfect_scores} perfect`}
                     </span>
                   </span>
