@@ -2094,3 +2094,112 @@ label {
   background: rgba(var(--green-light-rgb), 0.08);
   color: var(--muted);
 }
+
+/* Notes on the Leaderboard sit over the county background wash, where plain
+   muted text was hard to read -- give them their own surface. */
+.leaderboard-note {
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem;
+  margin: 0.5rem 0;
+}
+
+/* Quiz Leagues (top of the Leaderboard page) */
+.quiz-leagues {
+  margin: 1rem 0 1.5rem;
+}
+
+.quiz-leagues-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.quiz-leagues-header h2 {
+  margin: 0;
+}
+
+.quiz-leagues-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.quiz-league-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.9rem 0;
+  padding: 0.9rem;
+  border-radius: 12px;
+  background: rgba(var(--green-light-rgb), 0.06);
+}
+
+.quiz-league-panel input {
+  width: 100%;
+}
+
+.quiz-league-code-input {
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+  font-weight: 700;
+}
+
+.quiz-league-browse {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.quiz-league-browse li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.quiz-league-browse-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.quiz-league-tabs {
+  margin-top: 0.9rem;
+}
+
+.quiz-league-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.quiz-league-manage {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  font-size: 0.85rem;
+}
+
+.link-button.danger {
+  color: var(--red);
+}
+
+.quiz-league-notice {
+  color: var(--green-light);
+  font-weight: 600;
+}

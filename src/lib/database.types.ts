@@ -5836,6 +5836,22 @@ export type Database = {
         Args: { p_answers: number[]; p_quiz_date: string }
         Returns: Json
       }
+      browse_public_quiz_leagues: {
+        Args: { p_search?: string | null }
+        Returns: { id: string; name: string; member_count: number; is_member: boolean }[]
+      }
+      create_quiz_league: { Args: { p_name: string; p_is_public?: boolean }; Returns: Json }
+      delete_quiz_league: { Args: { p_league_id: string }; Returns: undefined }
+      join_public_quiz_league: { Args: { p_league_id: string }; Returns: Json }
+      join_quiz_league: { Args: { p_code: string }; Returns: Json }
+      leave_quiz_league: { Args: { p_league_id: string }; Returns: undefined }
+      my_quiz_leagues: {
+        Args: never
+        Returns: { id: string; name: string; join_code: string; member_count: number; is_owner: boolean; is_public: boolean }[]
+      }
+      quiz_league_table: { Args: { p_league_id: string; p_period: string }; Returns: { user_id: string; display_name: string; points: number; quizzes_played: number; perfect_scores: number }[] }
+      report_quiz_league: { Args: { p_league_id: string; p_reason?: string | null }; Returns: undefined }
+      set_quiz_league_public: { Args: { p_league_id: string; p_is_public: boolean }; Returns: undefined }
       total_match_count: { Args: { p_user_id: string }; Returns: number }
       trivia_leaderboard: {
         Args: { p_period: string }
