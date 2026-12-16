@@ -71,6 +71,7 @@
 		E39146FB4B16B29DC00F53B9 /* ProximityCheckInService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E7D80D82CAFAD2432DACED /* ProximityCheckInService.swift */; };
 		A1C0DE0130F0000100AD0012 /* TriviaService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F0000100AD0011 /* TriviaService.swift */; };
 		A1C0DE0130F0000100AD0014 /* DailyTriviaCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F0000100AD0013 /* DailyTriviaCard.swift */; };
+		A1C0DE0130F0000100AD0022 /* LogPastGamesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0130F0000100AD0021 /* LogPastGamesView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXBuildRule section */
@@ -169,6 +170,7 @@
 		80E7D80D82CAFAD2432DACED /* ProximityCheckInService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProximityCheckInService.swift; sourceTree = "<group>"; };
 		A1C0DE0130F0000100AD0011 /* TriviaService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriviaService.swift; sourceTree = "<group>"; };
 		A1C0DE0130F0000100AD0013 /* DailyTriviaCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyTriviaCard.swift; sourceTree = "<group>"; };
+		A1C0DE0130F0000100AD0021 /* LogPastGamesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogPastGamesView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -383,6 +385,7 @@
 				FFDAAC2830118DF200456573 /* CheckInPanel.swift */,
 				FFDAAC2930118DF200456573 /* MatchDetailView.swift */,
 				FFDAAC2A30118DF200456573 /* MatchesView.swift */,
+				A1C0DE0130F0000100AD0021 /* LogPastGamesView.swift */,
 			);
 			path = Matches;
 			sourceTree = "<group>";
@@ -632,6 +635,7 @@
 				FFDAAC3D30118DF200456573 /* AuthViewModel.swift in Sources */,
 				FFDAAC3E30118DF200456573 /* GroundDetailView.swift in Sources */,
 				FFDAAC3F30118DF200456573 /* MatchesView.swift in Sources */,
+				A1C0DE0130F0000100AD0022 /* LogPastGamesView.swift in Sources */,
 				FFDAAC4030118DF200456573 /* GroundCheckInPanel.swift in Sources */,
 				FF9DAA2F3015B047006EC3F7 /* AddMatchView.swift in Sources */,
 				FFDAAC4130118DF200456573 /* MatchDetailView.swift in Sources */,

@@ -277,7 +277,7 @@ enum MatchService {
 
     // MARK: - Free-tier limits
 
-    private static let freeMatchLimit = 10
+    static let freeMatchLimit = 10
     static let freeHistoryCutoff = ISO8601DateFormatter().date(from: "2019-01-01T00:00:00Z")!
 
     /// Combined count of official check-ins + personal matches for one

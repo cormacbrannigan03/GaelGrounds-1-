@@ -51,6 +51,29 @@ struct DashboardView: View {
                     }
                 }
 
+                if auth.isSignedIn && !isLoading && matchesAttended == 0 {
+                    NavigationLink(value: LogPastGamesRoute()) {
+                        HStack(spacing: 12) {
+                            Text("🏟️").font(.title)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Were you at any games in 2026?")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(.primary)
+                                Text("Log them in a few taps and start building your record →")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding()
+                        .gaelCard(cornerRadius: 14)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 14).stroke(Color.brandGold.opacity(0.45), lineWidth: 1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 DailyTriviaCard()
 
                 VStack(alignment: .leading, spacing: 8) {
@@ -95,6 +118,9 @@ struct DashboardView: View {
         }
         .navigationDestination(for: MatchesRouteTag.self) { _ in
             MatchesView()
+        }
+        .navigationDestination(for: LogPastGamesRoute.self) { _ in
+            LogPastGamesView()
         }
         .task {
             await load(showSpinner: true)

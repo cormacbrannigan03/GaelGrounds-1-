@@ -248,6 +248,12 @@ struct DailyTriviaCard: View {
         Text("See the quiz leaders on the Leaderboard tab.")
             .font(.caption)
             .foregroundStyle(.secondary)
+
+        NavigationLink(value: LogPastGamesRoute()) {
+            Text("Been to a game this year? Log it →")
+                .font(.caption.bold())
+                .foregroundStyle(.brandGreenLight)
+        }
     }
 
     private func scoreMessage(_ score: Int, _ total: Int) -> String {

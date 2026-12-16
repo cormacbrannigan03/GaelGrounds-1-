@@ -159,6 +159,16 @@ export default function Dashboard() {
         </section>
       )}
 
+      {user && !loading && stats.matches === 0 && (
+        <Link to="/log-2026" className="card log-past-prompt">
+          <span className="log-past-prompt-icon" aria-hidden="true">🏟️</span>
+          <span>
+            <strong>Were you at any games in 2026?</strong>
+            <span className="muted small"> Log them in a few taps and start building your record →</span>
+          </span>
+        </Link>
+      )}
+
       <DailyTrivia />
 
       <section>

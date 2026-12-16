@@ -249,9 +249,14 @@ export default function DailyTrivia() {
             )
           })}
         </ol>
-        <Link to="/leaderboard?tab=quizDaily" className="link">
-          See today's quiz leaders →
-        </Link>
+        <div className="trivia-next-links">
+          <Link to="/leaderboard?tab=quizDaily" className="link">
+            See today's quiz leaders →
+          </Link>
+          <Link to="/log-2026" className="link">
+            Been to a game this year? Log it →
+          </Link>
+        </div>
       </section>
     )
   }

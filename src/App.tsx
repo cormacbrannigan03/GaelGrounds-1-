@@ -31,6 +31,7 @@ const Friends = lazy(() => import('./pages/Friends'))
 const FriendProfile = lazy(() => import('./pages/FriendProfile'))
 const Leaderboard = lazy(() => import('./pages/Leaderboard'))
 const Leagues = lazy(() => import('./pages/Leagues'))
+const LogPastGames = lazy(() => import('./pages/LogPastGames'))
 const Premium = lazy(() => import('./pages/Premium'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
@@ -118,6 +119,7 @@ export default function App() {
             />
             <Route path="/leaderboard" element={<Leaderboard />} />
             <Route path="/leagues" element={<Leagues />} />
+            <Route path="/log-2026" element={<LogPastGames />} />
             <Route path="/premium" element={<Premium />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
