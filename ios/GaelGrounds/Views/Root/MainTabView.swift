@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 struct MainTabView: View {
@@ -103,5 +104,9 @@ struct MainTabView: View {
         }
         .ignoresSafeArea(.keyboard)
         .tint(.brandGreenLight)
+        // The Daily Trivia result's "create or join a league" prompt.
+        .onReceive(NotificationCenter.default.publisher(for: .openQuizLeaguesTab)) { _ in
+            selectedTab = 5
+        }
     }
 }
