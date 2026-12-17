@@ -21,6 +21,9 @@ struct DailyTriviaCard: View {
     /// Irish date the user finished on in this visit, so a result submitted
     /// just after midnight stays on screen until the following midnight.
     @State private var finishedOnDay: String?
+    /// Whether the user is in any quiz league -- nil until known, so the
+    /// "create or join a league" prompt never flashes up for members.
+    @State private var inLeague: Bool?
 
     private let ticker = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
 
@@ -61,6 +64,10 @@ struct DailyTriviaCard: View {
             }
         }
         .task(id: auth.userId) { await load() }
+        .task(id: leagueCheckKey) { await checkLeagues() }
+        .onReceive(NotificationCenter.default.publisher(for: .quizLeagueMembershipChanged)) { _ in
+            Task { await checkLeagues() }
+        }
         .onReceive(ticker) { _ in
             countdown = TriviaService.secondsUntilNextQuiz()
             Task { await reloadIfNewDay() }
@@ -221,6 +228,31 @@ struct DailyTriviaCard: View {
             .tint(.brandGreenLight)
         }
 
+        if inLeague == false {
+            Button {
+                NotificationCenter.default.post(name: .openQuizLeaguesTab, object: nil)
+            } label: {
+                HStack(spacing: 12) {
+                    Text("🏆").font(.system(size: 26))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Play against your mates").font(.subheadline.bold())
+                        Text("Create or join a Quiz League and see who tops the table each week →")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(Color.brandGold.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12).stroke(Color.brandGold.opacity(0.5), lineWidth: 1)
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+        }
+
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(quiz.questions.enumerated()), id: \.element.id) { i, q in
                 let given = i < attempt.answers.count ? attempt.answers[i] : -1
@@ -249,10 +281,35 @@ struct DailyTriviaCard: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
+        if inLeague == true {
+            Button {
+                NotificationCenter.default.post(name: .openQuizLeaguesTab, object: nil)
+            } label: {
+                Text("Check your league table →")
+                    .font(.caption.bold())
+                    .foregroundStyle(.brandGreenLight)
+            }
+            .buttonStyle(.plain)
+        }
+
         NavigationLink(value: LogPastGamesRoute()) {
             Text("Been to a game this year? Log it →")
                 .font(.caption.bold())
                 .foregroundStyle(.brandGreenLight)
+        }
+    }
+
+    /// Changes when the user signs in/out or finishes today's quiz, which is
+    /// when league membership needs (re)checking for the result screen.
+    private var leagueCheckKey: String {
+        "\(auth.userId?.uuidString ?? "")|\(quiz?.attempt != nil)"
+    }
+
+    private func checkLeagues() async {
+        guard auth.isSignedIn, quiz?.attempt != nil else { return }
+        // On failure leave it unknown: better no prompt than a wrong one.
+        if let leagues = try? await QuizLeagueService.myLeagues() {
+            inLeague = !leagues.isEmpty
         }
     }
 

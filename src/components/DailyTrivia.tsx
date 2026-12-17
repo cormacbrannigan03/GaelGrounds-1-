@@ -13,6 +13,7 @@ import {
   submitDailyTrivia,
   type DailyTrivia as DailyTriviaData,
 } from '../lib/trivia'
+import { fetchMyLeagues } from '../lib/quizLeagues'
 
 function scoreMessage(score: number, total: number) {
   if (score === total) return 'Perfect score! 🏆'
@@ -38,6 +39,26 @@ export default function DailyTrivia() {
   // just after midnight stays on screen until the following midnight.
   const [finishedOnDay, setFinishedOnDay] = useState<string | null>(null)
   const [shareStatus, setShareStatus] = useState<'idle' | 'copied' | 'failed'>('idle')
+  // Whether the user belongs to any quiz league -- null until known, so the
+  // "create or join a league" prompt never flashes up for existing members.
+  const [inLeague, setInLeague] = useState<boolean | null>(null)
+
+  const hasPlayed = quiz?.attempt != null
+
+  useEffect(() => {
+    if (!user || !hasPlayed) return
+    let cancelled = false
+    fetchMyLeagues()
+      .then((leagues) => {
+        if (!cancelled) setInLeague(leagues.length > 0)
+      })
+      .catch(() => {
+        // Leave it unknown: better no prompt than a wrong one.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user, hasPlayed])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -229,6 +250,19 @@ export default function DailyTrivia() {
             <span className="small error-text trivia-share-status">Couldn't copy — try again.</span>
           )}
         </div>
+        {inLeague === false && (
+          <Link to="/leagues" className="trivia-league-prompt">
+            <span className="trivia-league-prompt-icon" aria-hidden="true">
+              🏆
+            </span>
+            <span>
+              <strong>Play against your mates</strong>
+              <span className="muted small trivia-next">
+                Create or join a Quiz League and see who tops the table each week →
+              </span>
+            </span>
+          </Link>
+        )}
         <ol className="trivia-review">
           {quiz.questions.map((q, i) => {
             const right = given[i] === q.correct_index
@@ -253,6 +287,11 @@ export default function DailyTrivia() {
           <Link to="/leaderboard?tab=quizDaily" className="link">
             See today's quiz leaders →
           </Link>
+          {inLeague && (
+            <Link to="/leagues" className="link">
+              Check your league table →
+            </Link>
+          )}
           <Link to="/log-2026" className="link">
             Been to a game this year? Log it →
           </Link>

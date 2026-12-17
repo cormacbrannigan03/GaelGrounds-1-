@@ -181,8 +181,22 @@ struct QuizLeagueRef: Decodable {
     let joinCode: String
 }
 
+extension Notification.Name {
+    /// Posted on the main thread after the user creates, joins, leaves or
+    /// deletes a quiz league, so other screens (e.g. the Daily Trivia card's
+    /// "create or join a league" prompt) can refresh.
+    static let quizLeagueMembershipChanged = Notification.Name("QuizLeagueMembershipChanged")
+    /// Asks MainTabView to switch to the Leagues tab.
+    static let openQuizLeaguesTab = Notification.Name("OpenQuizLeaguesTab")
+}
+
 enum QuizLeagueService {
     private struct LeagueIdParams: Encodable { let pLeagueId: UUID }
+
+    @MainActor
+    private static func notifyMembershipChanged() {
+        NotificationCenter.default.post(name: .quizLeagueMembershipChanged, object: nil)
+    }
 
     /// Our own RPC errors are written for people; anything else gets a fallback.
     static func message(_ error: Error, fallback: String) -> String {
@@ -200,25 +214,31 @@ enum QuizLeagueService {
 
     static func create(name: String, isPublic: Bool) async throws -> QuizLeagueRef {
         struct Params: Encodable { let pName: String; let pIsPublic: Bool }
-        return try await Supa.client
+        let ref: QuizLeagueRef = try await Supa.client
             .rpc("create_quiz_league", params: Params(pName: name, pIsPublic: isPublic))
             .execute()
             .value
+        await notifyMembershipChanged()
+        return ref
     }
 
     static func join(code: String) async throws -> QuizLeagueRef {
         struct Params: Encodable { let pCode: String }
-        return try await Supa.client
+        let ref: QuizLeagueRef = try await Supa.client
             .rpc("join_quiz_league", params: Params(pCode: code))
             .execute()
             .value
+        await notifyMembershipChanged()
+        return ref
     }
 
     static func joinPublic(leagueId: UUID) async throws -> QuizLeagueRef {
-        try await Supa.client
+        let ref: QuizLeagueRef = try await Supa.client
             .rpc("join_public_quiz_league", params: LeagueIdParams(pLeagueId: leagueId))
             .execute()
             .value
+        await notifyMembershipChanged()
+        return ref
     }
 
     static func browse(search: String) async throws -> [PublicQuizLeague] {
@@ -239,10 +259,12 @@ enum QuizLeagueService {
 
     static func leave(leagueId: UUID) async throws {
         try await Supa.client.rpc("leave_quiz_league", params: LeagueIdParams(pLeagueId: leagueId)).execute()
+        await notifyMembershipChanged()
     }
 
     static func delete(leagueId: UUID) async throws {
         try await Supa.client.rpc("delete_quiz_league", params: LeagueIdParams(pLeagueId: leagueId)).execute()
+        await notifyMembershipChanged()
     }
 
     static func setPublic(leagueId: UUID, isPublic: Bool) async throws {
