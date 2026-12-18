@@ -258,104 +258,110 @@ struct LeaderboardView: View {
         }
     }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            // MARK: Scrollable tab bar
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Tab.allCases, id: \.self) { tab in
-                        Button { activeTab = tab } label: {
-                            Text(tab == .myCounty ? (supportedCountyName ?? tab.rawValue) : tab.rawValue)
-                                .font(.subheadline.bold())
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(
-                                    activeTab == tab
-                                        ? Color.brandGreenLight
-                                        : Color(.secondarySystemBackground),
-                                    in: Capsule()
-                                )
-                                .foregroundStyle(activeTab == tab ? .white : .primary)
-                        }
-                        .buttonStyle(.plain)
-                        .animation(.easeInOut(duration: 0.15), value: activeTab)
+    /// The Overall / county / quiz tab chips, pinned above the content.
+    private var tabStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Tab.allCases, id: \.self) { tab in
+                    Button { activeTab = tab } label: {
+                        Text(tab == .myCounty ? (supportedCountyName ?? tab.rawValue) : tab.rawValue)
+                            .font(.subheadline.bold())
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(
+                                activeTab == tab
+                                    ? Color.brandGreenLight
+                                    : Color(.secondarySystemBackground),
+                                in: Capsule()
+                            )
+                            .foregroundStyle(activeTab == tab ? .white : .primary)
                     }
+                    .buttonStyle(.plain)
+                    .animation(.easeInOut(duration: 0.15), value: activeTab)
                 }
-                .padding(.horizontal)
-                .padding(.vertical, 10)
             }
-            .background(Color(.systemBackground).shadow(.drop(color: .black.opacity(0.06), radius: 2, y: 1)))
+            .padding(.horizontal)
+            .padding(.vertical, 10)
+        }
+        // Frosted rather than solid, so the county background shows through.
+        .background(.ultraThinMaterial)
+    }
 
-            // MARK: Content
-            ScrollView {
-                VStack(spacing: 14) {
-                    // Quiz boards list everyone who plays, so the Premium prompt is
-                    // only for the check-in leaderboards.
-                    if activeTab.quizPeriod == nil && !premium.isPremium {
-                        Button { showingPaywall = true } label: {
-                            HStack {
-                                Text("Go Premium to appear on the check-in leaderboards")
-                                    .font(.footnote.bold())
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                            }
-                            .padding(10)
-                            .background(Color.brandGold.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+    var body: some View {
+        // The content ScrollView must be the screen's top-level view: that's
+        // what lets the large navigation title sit transparently over the
+        // county background, as on the other tabs. (With the tab strip
+        // stacked above it in a VStack, iOS drew an opaque -- black in dark
+        // mode -- navigation bar.) The strip is pinned with safeAreaInset.
+        ScrollView {
+            VStack(spacing: 14) {
+                // Quiz boards list everyone who plays, so the Premium prompt is
+                // only for the check-in leaderboards.
+                if activeTab.quizPeriod == nil && !premium.isPremium {
+                    Button { showingPaywall = true } label: {
+                        HStack {
+                            Text("Go Premium to appear on the check-in leaderboards")
+                                .font(.footnote.bold())
+                            Spacer()
+                            Image(systemName: "chevron.right")
                         }
-                        .buttonStyle(.plain)
+                        .padding(10)
+                        .background(Color.brandGold.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
                     }
+                    .buttonStyle(.plain)
+                }
 
-                    if activeTab.quizPeriod == nil {
-                        Picker("Sport", selection: $selectedSport) {
-                            Text("🏐🏑 Combined").tag(SportCode?.none)
-                            Text("Football").tag(SportCode?.some(.gaelicFootball))
-                            Text("Hurling").tag(SportCode?.some(.hurling))
-                        }
-                        .pickerStyle(.segmented)
-                    }
-
-                    Picker("Scope", selection: $scope) {
-                        ForEach(Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                if activeTab.quizPeriod == nil {
+                    Picker("Sport", selection: $selectedSport) {
+                        Text("🏐🏑 Combined").tag(SportCode?.none)
+                        Text("Football").tag(SportCode?.some(.gaelicFootball))
+                        Text("Hurling").tag(SportCode?.some(.hurling))
                     }
                     .pickerStyle(.segmented)
+                }
 
-                    if activeTab == .overall || activeTab == .myCounty {
-                        Picker("Sort by", selection: $sortBy) {
-                            ForEach(SortKey.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
+                Picker("Scope", selection: $scope) {
+                    ForEach(Scope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+
+                if activeTab == .overall || activeTab == .myCounty {
+                    Picker("Sort by", selection: $sortBy) {
+                        ForEach(SortKey.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
+                    .pickerStyle(.segmented)
+                }
 
-                    if let period = activeTab.quizPeriod {
-                        quizContent(period)
-                    } else if isLoading {
-                        ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-                    } else if displayed.isEmpty {
-                        Text(emptyMessage)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.top, 40)
-                    } else {
-                        VStack(spacing: 8) {
-                            ForEach(Array(displayed.enumerated()), id: \.element.id) { index, entry in
-                                NavigationLink(value: FriendProfileRoute(id: entry.id)) {
-                                    LeaderboardRow(
-                                        rank: index + 1,
-                                        entry: entry,
-                                        tab: activeTab,
-                                        sortBy: sortBy,
-                                        isCurrentUser: entry.id == auth.userId
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(entry.id == auth.userId)
+                if let period = activeTab.quizPeriod {
+                    quizContent(period)
+                } else if isLoading {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+                } else if displayed.isEmpty {
+                    Text(emptyMessage)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 40)
+                } else {
+                    VStack(spacing: 8) {
+                        ForEach(Array(displayed.enumerated()), id: \.element.id) { index, entry in
+                            NavigationLink(value: FriendProfileRoute(id: entry.id)) {
+                                LeaderboardRow(
+                                    rank: index + 1,
+                                    entry: entry,
+                                    tab: activeTab,
+                                    sortBy: sortBy,
+                                    isCurrentUser: entry.id == auth.userId
+                                )
                             }
+                            .buttonStyle(.plain)
+                            .disabled(entry.id == auth.userId)
                         }
                     }
                 }
-                .padding()
             }
+            .padding()
         }
+        .safeAreaInset(edge: .top, spacing: 0) { tabStrip }
         .navigationTitle("Leaderboard")
         .navigationDestination(for: FriendProfileRoute.self) { route in
             FriendProfileView(userId: route.id)
