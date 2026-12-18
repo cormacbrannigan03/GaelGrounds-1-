@@ -1,12 +1,13 @@
 import Foundation
 import Supabase
 
-/// Daily Trivia: 5 questions a day, the same 5 for everyone, one attempt per
-/// user per day (midnight Irish time). Question choice, scoring and the
-/// once-a-day rule all live server-side
-/// (supabase/migrations/20261215120000_daily_trivia.sql); correct answers
-/// only come back once today's attempt has been submitted. Mirrors
-/// src/lib/trivia.ts on the website.
+/// Daily Trivia: 8 questions a day, the same 8 for everyone, one attempt per
+/// user per day (midnight Irish time), 15 seconds per question. Question
+/// choice, scoring, the clock and the once-a-day rule all live server-side
+/// (supabase/migrations/20261215120000_daily_trivia.sql and
+/// 20261218090000_daily_trivia_timed_questions.sql). Questions are served one
+/// at a time; correct answers only come back once the quiz is finished.
+/// Mirrors src/lib/trivia.ts on the website.
 struct TriviaQuestion: Decodable, Identifiable {
     let id: UUID
     let category: String
@@ -32,6 +33,7 @@ struct TriviaQuestion: Decodable, Identifiable {
 }
 
 struct TriviaAttempt: Decodable {
+    /// Chosen option per question; -1 means the clock ran out.
     let answers: [Int]
     let score: Int
     let total: Int
@@ -41,6 +43,29 @@ struct DailyTrivia: Decodable {
     let quizDate: String
     var questions: [TriviaQuestion]
     var attempt: TriviaAttempt?
+}
+
+/// The quiz as the server sees it: "not_started", "in_progress" (with the
+/// current question and the seconds left on its clock) or "done" (with the
+/// full review). Returned by daily_trivia_state / daily_trivia_answer.
+struct TriviaState: Decodable {
+    let state: String
+    let quizDate: String
+    let total: Int?
+    let index: Int?
+    let question: TriviaQuestion?
+    let secondsLeft: Double?
+    let questions: [TriviaQuestion]?
+    let attempt: TriviaAttempt?
+
+    var isInProgress: Bool { state == "in_progress" }
+    var isDone: Bool { state == "done" }
+
+    /// The finished quiz, for the result/review screen.
+    var finished: DailyTrivia? {
+        guard isDone, let questions, let attempt else { return nil }
+        return DailyTrivia(quizDate: quizDate, questions: questions, attempt: attempt)
+    }
 }
 
 struct TriviaResult: Decodable {
@@ -68,28 +93,29 @@ struct TriviaLeaderboardRow: Decodable, Identifiable {
 }
 
 enum TriviaService {
-    struct AlreadyPlayedError: Error {}
+    /// Seconds allowed per question (the server enforces it).
+    static let secondsPerQuestion = 15
 
-    static func fetchToday() async throws -> DailyTrivia {
-        try await Supa.client
-            .rpc("get_daily_trivia")
+    /// Page load (start = false) or "Start today's quiz" (start = true).
+    static func state(start: Bool) async throws -> TriviaState {
+        struct Params: Encodable { let pStart: Bool }
+        return try await Supa.client
+            .rpc("daily_trivia_state", params: Params(pStart: start))
             .execute()
             .value
     }
 
-    static func submit(quizDate: String, answers: [Int]) async throws -> TriviaResult {
+    /// Answer the current question (-1 = ran out of time); returns what's next.
+    static func answer(quizDate: String, index: Int, choice: Int) async throws -> TriviaState {
         struct Params: Encodable {
             let pQuizDate: String
-            let pAnswers: [Int]
+            let pIndex: Int
+            let pChoice: Int
         }
-        do {
-            return try await Supa.client
-                .rpc("submit_daily_trivia", params: Params(pQuizDate: quizDate, pAnswers: answers))
-                .execute()
-                .value
-        } catch let error as PostgrestError where error.code == "23505" {
-            throw AlreadyPlayedError()
-        }
+        return try await Supa.client
+            .rpc("daily_trivia_answer", params: Params(pQuizDate: quizDate, pIndex: index, pChoice: choice))
+            .execute()
+            .value
     }
 
     static func leaderboard(_ period: TriviaPeriod) async throws -> [TriviaLeaderboardRow] {

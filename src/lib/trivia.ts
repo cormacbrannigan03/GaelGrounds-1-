@@ -1,10 +1,12 @@
 import { supabase } from './supabaseClient'
 
-// Daily Trivia: 5 questions a day, the same 5 for everyone, one attempt per
-// user per day (midnight Irish time). Everything that matters -- which
-// questions are today's, the correct answers, scoring and the once-a-day
-// rule -- lives server-side in supabase/migrations/20261215120000_daily_trivia.sql.
-// Correct answers are only ever sent back after today's attempt is in.
+// Daily Trivia: 8 questions a day, the same 8 for everyone, one attempt per
+// user per day (midnight Irish time), 15 seconds per question. Everything
+// that matters -- which questions are today's, the correct answers, scoring,
+// the clock and the once-a-day rule -- lives server-side
+// (supabase/migrations/20261215120000_daily_trivia.sql and
+// 20261218090000_daily_trivia_timed_questions.sql). Questions are served one
+// at a time, and correct answers only come back once the quiz is finished.
 
 export type TriviaQuestion = {
   id: string
@@ -16,6 +18,7 @@ export type TriviaQuestion = {
 }
 
 export type TriviaAttempt = {
+  /** Chosen option per question; -1 means the clock ran out. */
   answers: number[]
   score: number
   total: number
@@ -25,6 +28,41 @@ export type DailyTrivia = {
   quiz_date: string
   questions: TriviaQuestion[]
   attempt: TriviaAttempt | null
+}
+
+/** Seconds allowed per question (the server enforces it). */
+export const TRIVIA_SECONDS_PER_QUESTION = 15
+
+export type TriviaState =
+  | { state: 'not_started'; quiz_date: string; total: number }
+  | {
+      state: 'in_progress'
+      quiz_date: string
+      total: number
+      /** 0-based index of the question on screen. */
+      index: number
+      question: TriviaQuestion
+      /** Time left on this question's clock when the server replied. */
+      seconds_left: number
+    }
+  | ({ state: 'done' } & DailyTrivia & { attempt: TriviaAttempt })
+
+/** Page load (start = false) or "Start today's quiz" (start = true). */
+export async function fetchTriviaState(start = false): Promise<TriviaState> {
+  const { data, error } = await supabase.rpc('daily_trivia_state', { p_start: start })
+  if (error) throw error
+  return data as unknown as TriviaState
+}
+
+/** Answer the current question (-1 = ran out of time); returns what's next. */
+export async function answerTrivia(quizDate: string, index: number, choice: number): Promise<TriviaState> {
+  const { data, error } = await supabase.rpc('daily_trivia_answer', {
+    p_quiz_date: quizDate,
+    p_index: index,
+    p_choice: choice,
+  })
+  if (error) throw error
+  return data as unknown as TriviaState
 }
 
 export type TriviaResult = {
