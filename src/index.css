@@ -2284,6 +2284,50 @@ label {
   flex-shrink: 0;
 }
 
+.trivia-question-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.trivia-timer-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--green-light);
+}
+
+.trivia-timer-count.low {
+  color: #c0392b;
+}
+
+.trivia-timer {
+  height: 6px;
+  margin: 0.25rem 0 0.9rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+}
+
+.trivia-timer span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green-light);
+  transition: width 0.1s linear;
+}
+
+.trivia-timer.low span {
+  background: #c0392b;
+}
+
+.trivia-timer-notice {
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  background: rgba(var(--gold-rgb), 0.12);
+  border: 1px solid rgba(var(--gold-rgb), 0.45);
+}
+
 .trivia-league-prompt {
   display: flex;
   align-items: center;

@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import ConfettiOverlay from './ConfettiOverlay'
 import { todayInIreland } from '../lib/format'
 import {
-  AlreadyPlayedError,
   TRIVIA_CATEGORY_LABELS,
+  TRIVIA_SECONDS_PER_QUESTION,
+  answerTrivia,
   buildShareText,
-  fetchDailyTrivia,
+  fetchTriviaState,
   formatCountdown,
   secondsUntilNextQuiz,
-  submitDailyTrivia,
-  type DailyTrivia as DailyTriviaData,
+  type TriviaState,
 } from '../lib/trivia'
 import { fetchMyLeagues } from '../lib/quizLeagues'
 
@@ -24,13 +24,15 @@ function scoreMessage(score: number, total: number) {
 
 export default function DailyTrivia() {
   const { user } = useAuth()
-  const [quiz, setQuiz] = useState<DailyTriviaData | null>(null)
+  const [quiz, setQuiz] = useState<TriviaState | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [started, setStarted] = useState(false)
-  const [current, setCurrent] = useState(0)
-  const [answers, setAnswers] = useState<number[]>([])
-  const [submitting, setSubmitting] = useState(false)
+  // Waiting on the server (starting, or sending an answer).
+  const [busy, setBusy] = useState(false)
+  // When the current question's clock runs out (ms since epoch, local clock),
+  // worked out from the server's seconds_left so device clock skew can't matter.
+  const [deadline, setDeadline] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
   const [countdown, setCountdown] = useState(() => secondsUntilNextQuiz())
   // True only right after finishing in this visit -- drives the confetti,
   // which shouldn't replay every time the home page is reopened.
@@ -42,8 +44,10 @@ export default function DailyTrivia() {
   // Whether the user belongs to any quiz league -- null until known, so the
   // "create or join a league" prompt never flashes up for existing members.
   const [inLeague, setInLeague] = useState<boolean | null>(null)
+  // Question index a timeout has already been sent for, so it's sent once.
+  const timedOutIndex = useRef<number | null>(null)
 
-  const hasPlayed = quiz?.attempt != null
+  const hasPlayed = quiz?.state === 'done'
 
   useEffect(() => {
     if (!user || !hasPlayed) return
@@ -60,17 +64,29 @@ export default function DailyTrivia() {
     }
   }, [user, hasPlayed])
 
+  const applyState = useCallback((next: TriviaState) => {
+    setQuiz(next)
+    if (next.state === 'in_progress') {
+      setDeadline(Date.now() + next.seconds_left * 1000)
+      setNow(Date.now())
+    } else {
+      setDeadline(null)
+    }
+  }, [])
+
   const load = useCallback(async () => {
     setLoading(true)
     setError(null)
+    // After a reload, a question whose clock ran out may need its timeout sent again.
+    timedOutIndex.current = null
     try {
-      setQuiz(await fetchDailyTrivia())
+      applyState(await fetchTriviaState(false))
     } catch {
       setError("Couldn't load today's quiz. Please try again.")
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [applyState])
 
   useEffect(() => {
     if (!user) {
@@ -78,9 +94,6 @@ export default function DailyTrivia() {
       setLoading(false)
       return
     }
-    setStarted(false)
-    setCurrent(0)
-    setAnswers([])
     load()
   }, [user, load])
 
@@ -105,47 +118,59 @@ export default function DailyTrivia() {
   }, [])
 
   useEffect(() => {
-    if (!user || !quiz || loading || submitting || finishedOnDay === today) return
-    // Don't yank the questions away from someone mid-quiz at midnight --
-    // the server still accepts yesterday's answers as a grace period.
-    const midQuiz = started && !quiz.attempt
-    if (quiz.quiz_date !== today && !midQuiz) {
-      setStarted(false)
-      setCurrent(0)
-      setAnswers([])
+    if (!user || !quiz || loading || busy || finishedOnDay === today) return
+    // Don't yank a question away from someone mid-quiz at midnight -- they
+    // finish the quiz they started.
+    if (quiz.quiz_date !== today && quiz.state !== 'in_progress') {
       setJustFinished(false)
       load()
     }
-  }, [today, quiz, user, loading, submitting, finishedOnDay, started, load])
+  }, [today, quiz, user, loading, busy, finishedOnDay, load])
 
-  async function choose(optionIndex: number) {
-    if (!quiz || submitting) return
-    const next = [...answers, optionIndex]
-    setAnswers(next)
-    if (next.length < quiz.questions.length) {
-      setCurrent(next.length)
-      return
-    }
-    setSubmitting(true)
+  const answer = useCallback(
+    async (choice: number) => {
+      if (!quiz || quiz.state !== 'in_progress' || busy) return
+      setBusy(true)
+      setError(null)
+      try {
+        const next = await answerTrivia(quiz.quiz_date, quiz.index, choice)
+        if (next.state === 'done') {
+          setJustFinished(true)
+          setFinishedOnDay(todayInIreland())
+        }
+        applyState(next)
+      } catch {
+        setError("Couldn't send your answer. Check your connection and try again.")
+      } finally {
+        setBusy(false)
+      }
+    },
+    [quiz, busy, applyState],
+  )
+
+  // The question clock: tick, and send a timeout when it runs out.
+  const remaining = deadline === null ? 0 : Math.max(0, (deadline - now) / 1000)
+  useEffect(() => {
+    if (deadline === null) return
+    const id = window.setInterval(() => setNow(Date.now()), 100)
+    return () => window.clearInterval(id)
+  }, [deadline])
+  useEffect(() => {
+    if (!quiz || quiz.state !== 'in_progress' || busy || error || remaining > 0) return
+    if (timedOutIndex.current === quiz.index) return
+    timedOutIndex.current = quiz.index
+    answer(-1)
+  }, [quiz, busy, error, remaining, answer])
+
+  async function start() {
+    setBusy(true)
     setError(null)
     try {
-      const result = await submitDailyTrivia(quiz.quiz_date, next)
-      setQuiz({
-        ...quiz,
-        questions: quiz.questions.map((q, i) => ({ ...q, correct_index: result.correct[i] })),
-        attempt: { answers: result.answers, score: result.score, total: result.total },
-      })
-      setJustFinished(true)
-      setFinishedOnDay(todayInIreland())
-    } catch (e) {
-      if (e instanceof AlreadyPlayedError) {
-        await load()
-      } else {
-        setError("Couldn't submit your answers. Check your connection and try again.")
-        setAnswers(next.slice(0, -1))
-      }
+      applyState(await fetchTriviaState(true))
+    } catch {
+      setError("Couldn't start the quiz. Check your connection and try again.")
     } finally {
-      setSubmitting(false)
+      setBusy(false)
     }
   }
 
@@ -177,7 +202,7 @@ export default function DailyTrivia() {
     )
   }
 
-  if (!quiz || quiz.questions.length === 0) {
+  if (!quiz) {
     return (
       <section className="trivia-card">
         {header}
@@ -190,7 +215,7 @@ export default function DailyTrivia() {
   }
 
   // Already played today: congratulations, score, share, full review.
-  if (quiz.attempt) {
+  if (quiz.state === 'done') {
     const { score, total, answers: given } = quiz.attempt
     const results = quiz.questions.map((q, i) => given[i] === q.correct_index)
     const shareText = buildShareText(quiz.quiz_date, results, score, total)
@@ -270,9 +295,13 @@ export default function DailyTrivia() {
               <li key={q.id} className={right ? 'correct' : 'wrong'}>
                 <span className="trivia-review-question">{q.question}</span>
                 <span className="small">
-                  {right ? '✅ ' : '❌ '}
+                  {right ? '✅ ' : given[i] === -1 ? '⏱ ' : '❌ '}
                   {right ? (
                     q.options[q.correct_index ?? 0]
+                  ) : given[i] === -1 ? (
+                    <>
+                      <span className="muted">Out of time</span> → <strong>{q.options[q.correct_index ?? 0]}</strong>
+                    </>
                   ) : (
                     <>
                       <s className="muted">{q.options[given[i]]}</s> → <strong>{q.options[q.correct_index ?? 0]}</strong>
@@ -300,7 +329,7 @@ export default function DailyTrivia() {
     )
   }
 
-  if (!started) {
+  if (quiz.state === 'not_started') {
     return (
       <section className="trivia-card">
         {header}
@@ -308,40 +337,61 @@ export default function DailyTrivia() {
           Eight GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points go
           towards the daily, weekly and all-time quiz leaderboards.
         </p>
+        <p className="trivia-timer-notice">
+          ⏱ <strong>{TRIVIA_SECONDS_PER_QUESTION} seconds per question</strong> — no time for Googling! The clock keeps
+          running if you leave, so only start when you're ready.
+        </p>
         <p className="small trivia-leaderboard-notice">
           ℹ️ By playing, your display name and score will appear on the quiz leaderboards for other GaelGrounds users.
           You can hide yourself any time in your <Link to="/profile">Profile</Link>.
         </p>
-        <button className="btn btn-primary" onClick={() => setStarted(true)}>
-          Start today's quiz
+        <button className="btn btn-primary" disabled={busy} onClick={start}>
+          {busy ? 'Starting…' : "Start today's quiz"}
         </button>
+        {error && <p className="error-text small">{error}</p>}
       </section>
     )
   }
 
-  const q = quiz.questions[current]
+  const q = quiz.question
+  const secondsShown = Math.ceil(remaining)
   return (
     <section className="trivia-card">
       {header}
       <div className="trivia-progress" aria-hidden="true">
-        {quiz.questions.map((_, i) => (
-          <span key={i} className={i < answers.length ? 'done' : i === current ? 'current' : ''} />
+        {Array.from({ length: quiz.total }, (_, i) => (
+          <span key={i} className={i < quiz.index ? 'done' : i === quiz.index ? 'current' : ''} />
         ))}
       </div>
-      <p className="muted small">
-        Question {current + 1} of {quiz.questions.length} · {TRIVIA_CATEGORY_LABELS[q.category] ?? q.category}
-      </p>
+      <div className="trivia-question-meta">
+        <p className="muted small">
+          Question {quiz.index + 1} of {quiz.total} · {TRIVIA_CATEGORY_LABELS[q.category] ?? q.category}
+        </p>
+        <span className={`trivia-timer-count${secondsShown <= 5 ? ' low' : ''}`} role="timer" aria-live="off">
+          ⏱ {secondsShown}s
+        </span>
+      </div>
+      <div className={`trivia-timer${secondsShown <= 5 ? ' low' : ''}`} aria-hidden="true">
+        <span style={{ width: `${(remaining / TRIVIA_SECONDS_PER_QUESTION) * 100}%` }} />
+      </div>
       <h3 className="trivia-question">{q.question}</h3>
       <div className="trivia-options">
         {q.options.map((option, i) => (
-          <button key={i} className="trivia-option" disabled={submitting} onClick={() => choose(i)}>
+          <button key={i} className="trivia-option" disabled={busy || remaining <= 0} onClick={() => answer(i)}>
             <span className="trivia-option-letter">{'ABCD'[i]}</span>
             {option}
           </button>
         ))}
       </div>
-      {submitting && <p className="muted small">Checking your answers…</p>}
-      {error && <p className="error-text small">{error}</p>}
+      {remaining <= 0 && !error && <p className="muted small">⏱ Out of time — next question…</p>}
+      {error && (
+        <p className="error-text small">
+          {error}{' '}
+          <button className="btn btn-outline btn-sm" onClick={load}>
+            Try again
+          </button>
+        </p>
+      )}
     </section>
   )
 }

@@ -1,19 +1,25 @@
 import Combine
 import SwiftUI
 
-/// Home-tab Daily Trivia section: 5 GAA questions a day, playable once.
-/// Matches src/components/DailyTrivia.tsx on the website.
+/// Home-tab Daily Trivia section: 8 questions a day, playable once, 15
+/// seconds per question (enforced server-side). Matches
+/// src/components/DailyTrivia.tsx on the website.
 struct DailyTriviaCard: View {
     @EnvironmentObject private var auth: AuthViewModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var quiz: DailyTrivia?
+    @State private var quiz: TriviaState?
     @State private var isLoading = true
     @State private var errorMessage: String?
-    @State private var started = false
-    @State private var answers: [Int] = []
-    @State private var isSubmitting = false
+    /// Waiting on the server (starting, or sending an answer).
+    @State private var isBusy = false
+    /// When the current question's clock runs out, worked out from the
+    /// server's seconds_left so the device clock can't matter.
+    @State private var deadline: Date?
+    @State private var now = Date()
+    /// Question index a timeout has already been sent for, so it's sent once.
+    @State private var timedOutIndex: Int?
     @State private var countdown = TriviaService.secondsUntilNextQuiz()
     /// True only right after finishing in this visit -- drives the
     /// confetti, which shouldn't replay every time Home is reopened.
@@ -26,6 +32,12 @@ struct DailyTriviaCard: View {
     @State private var inLeague: Bool?
 
     private let ticker = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+    private let clock = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
+
+    private var remaining: Double {
+        guard let deadline else { return 0 }
+        return max(0, deadline.timeIntervalSince(now))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -72,12 +84,26 @@ struct DailyTriviaCard: View {
             countdown = TriviaService.secondsUntilNextQuiz()
             Task { await reloadIfNewDay() }
         }
+        // The question clock: tick, and send a timeout when it runs out.
+        .onReceive(clock) { _ in
+            guard deadline != nil else { return }
+            now = Date()
+            guard remaining <= 0, let quiz, quiz.isInProgress, let index = quiz.index,
+                  !isBusy, errorMessage == nil, timedOutIndex != index else { return }
+            timedOutIndex = index
+            Task { await answer(-1) }
+        }
         // The Home tab stays alive while the app is backgrounded, so check
-        // for a new day's quiz whenever the app comes back to the front.
+        // for a new day's quiz whenever the app comes back to the front --
+        // and mid-quiz, pick up where the server's clock has got to.
         .onChange(of: scenePhase) { phase in
             guard phase == .active else { return }
             countdown = TriviaService.secondsUntilNextQuiz()
-            Task { await reloadIfNewDay() }
+            if quiz?.isInProgress == true {
+                Task { await load() }
+            } else {
+                Task { await reloadIfNewDay() }
+            }
         }
     }
 
@@ -89,29 +115,41 @@ struct DailyTriviaCard: View {
                 .foregroundStyle(.secondary)
         } else if isLoading {
             ProgressView().frame(maxWidth: .infinity)
-        } else if let quiz, !quiz.questions.isEmpty {
-            if let attempt = quiz.attempt {
-                resultView(quiz: quiz, attempt: attempt)
-            } else if !started {
-                Text("Eight GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points count towards the daily, weekly and all-time quiz leaderboards.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                Label("By playing, your display name and score will appear on the quiz leaderboards for other GaelGrounds users. You can hide yourself any time in your Profile.", systemImage: "info.circle")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.brandGreenLight.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                Button {
-                    started = true
-                } label: {
-                    Text("Start today's quiz").frame(maxWidth: .infinity)
+        } else if let finished = quiz?.finished, let attempt = finished.attempt {
+            resultView(quiz: finished, attempt: attempt)
+        } else if let quiz, quiz.state == "not_started" {
+            Text("Eight GAA questions — football, hurling, history, legends and grounds. One go per day, so make it count. Points count towards the daily, weekly and all-time quiz leaderboards.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            (Text("⏱ \(TriviaService.secondsPerQuestion) seconds per question").bold()
+                + Text(" — no time for Googling! The clock keeps running if you leave, so only start when you're ready."))
+                .font(.subheadline)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.brandGold.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10).stroke(Color.brandGold.opacity(0.45), lineWidth: 1)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.brandGreenLight)
-            } else {
-                questionView(quiz: quiz)
+            Label("By playing, your display name and score will appear on the quiz leaderboards for other GaelGrounds users. You can hide yourself any time in your Profile.", systemImage: "info.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.brandGreenLight.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+            Button {
+                Task { await start() }
+            } label: {
+                Text(isBusy ? "Starting…" : "Start today's quiz").frame(maxWidth: .infinity)
             }
+            .buttonStyle(.borderedProminent)
+            .tint(.brandGreenLight)
+            .disabled(isBusy)
+            if let errorMessage {
+                Text(errorMessage).font(.caption).foregroundStyle(.red)
+            }
+        } else if let quiz, quiz.isInProgress, let question = quiz.question,
+                  let index = quiz.index, let total = quiz.total {
+            questionView(question: question, index: index, total: total)
         } else {
             Text(errorMessage ?? "Today's quiz isn't available right now.")
                 .font(.subheadline)
@@ -122,21 +160,41 @@ struct DailyTriviaCard: View {
     }
 
     @ViewBuilder
-    private func questionView(quiz: DailyTrivia) -> some View {
-        let index = min(answers.count, quiz.questions.count - 1)
-        let question = quiz.questions[index]
+    private func questionView(question: TriviaQuestion, index: Int, total: Int) -> some View {
+        let seconds = Int(remaining.rounded(.up))
+        let low = seconds <= 5
+        let fraction = min(1, remaining / Double(TriviaService.secondsPerQuestion))
 
         HStack(spacing: 5) {
-            ForEach(0..<quiz.questions.count, id: \.self) { i in
+            ForEach(0..<total, id: \.self) { i in
                 Capsule()
-                    .fill(i < answers.count ? Color.brandGreenLight : (i == index ? Color.brandGold : Color.secondary.opacity(0.2)))
+                    .fill(i < index ? Color.brandGreenLight : (i == index ? Color.brandGold : Color.secondary.opacity(0.2)))
                     .frame(height: 6)
             }
         }
 
-        Text("Question \(index + 1) of \(quiz.questions.count) · \(question.categoryLabel)")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        HStack {
+            Text("Question \(index + 1) of \(total) · \(question.categoryLabel)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text("⏱ \(seconds)s")
+                .font(.subheadline.bold())
+                .monospacedDigit()
+                .foregroundStyle(low ? Color.red : Color.brandGreenLight)
+                .accessibilityLabel("\(seconds) seconds left")
+        }
+
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.15))
+                Capsule()
+                    .fill(low ? Color.red : Color.brandGreenLight)
+                    .frame(width: geo.size.width * fraction)
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
 
         Text(question.question)
             .font(.headline)
@@ -145,7 +203,7 @@ struct DailyTriviaCard: View {
         VStack(spacing: 8) {
             ForEach(Array(question.options.enumerated()), id: \.offset) { i, option in
                 Button {
-                    Task { await choose(i) }
+                    Task { await answer(i) }
                 } label: {
                     HStack(spacing: 10) {
                         Text(["A", "B", "C", "D"][i])
@@ -163,15 +221,17 @@ struct DailyTriviaCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(isSubmitting)
+                .disabled(isBusy || remaining <= 0)
             }
         }
 
-        if isSubmitting {
-            Text("Checking your answers…").font(.caption).foregroundStyle(.secondary)
+        if remaining <= 0 && errorMessage == nil {
+            Text("⏱ Out of time — next question…").font(.caption).foregroundStyle(.secondary)
         }
         if let errorMessage {
             Text(errorMessage).font(.caption).foregroundStyle(.red)
+            Button("Try again") { Task { await load() } }
+                .buttonStyle(.bordered)
         }
     }
 
@@ -262,6 +322,14 @@ struct DailyTriviaCard: View {
                     Text(q.question).font(.subheadline.weight(.semibold))
                     if isRight {
                         Text("✅ \(q.options[correct])").font(.caption)
+                    } else if given == -1 {
+                        HStack(spacing: 4) {
+                            Text("⏱")
+                            Text("Out of time").foregroundStyle(.secondary)
+                            Text("→")
+                            Text(q.options[correct]).bold()
+                        }
+                        .font(.caption)
                     } else {
                         HStack(spacing: 4) {
                             Text("❌")
@@ -302,11 +370,11 @@ struct DailyTriviaCard: View {
     /// Changes when the user signs in/out or finishes today's quiz, which is
     /// when league membership needs (re)checking for the result screen.
     private var leagueCheckKey: String {
-        "\(auth.userId?.uuidString ?? "")|\(quiz?.attempt != nil)"
+        "\(auth.userId?.uuidString ?? "")|\(quiz?.isDone == true)"
     }
 
     private func checkLeagues() async {
-        guard auth.isSignedIn, quiz?.attempt != nil else { return }
+        guard auth.isSignedIn, quiz?.isDone == true else { return }
         // On failure leave it unknown: better no prompt than a wrong one.
         if let leagues = try? await QuizLeagueService.myLeagues() {
             inLeague = !leagues.isEmpty
@@ -320,61 +388,73 @@ struct DailyTriviaCard: View {
         return "Tough one today."
     }
 
-    /// A new quiz unlocks at midnight Irish time. Never swaps the questions
-    /// out from under someone mid-quiz (the server still accepts yesterday's
-    /// answers as a grace period).
+    /// A new quiz unlocks at midnight Irish time. Never swaps the question
+    /// out from under someone mid-quiz -- they finish the quiz they started.
     private func reloadIfNewDay() async {
-        guard auth.isSignedIn, let quiz, !isLoading, !isSubmitting else { return }
+        guard auth.isSignedIn, let quiz, !isLoading, !isBusy else { return }
         let today = TriviaService.irishToday()
-        guard quiz.quizDate != today, finishedOnDay != today else { return }
-        let midQuiz = started && quiz.attempt == nil
-        guard !midQuiz else { return }
+        guard quiz.quizDate != today, finishedOnDay != today, !quiz.isInProgress else { return }
         await load()
+    }
+
+    private func apply(_ next: TriviaState) {
+        quiz = next
+        if next.isInProgress {
+            deadline = Date().addingTimeInterval(next.secondsLeft ?? 0)
+            now = Date()
+        } else {
+            deadline = nil
+        }
     }
 
     private func load() async {
         justFinished = false
-        started = false
-        answers = []
         errorMessage = nil
+        // After a reload, a question whose clock ran out may need its timeout sent again.
+        timedOutIndex = nil
         guard auth.isSignedIn else {
             quiz = nil
+            deadline = nil
             isLoading = false
             return
         }
         isLoading = true
         defer { isLoading = false }
         do {
-            quiz = try await TriviaService.fetchToday()
+            apply(try await TriviaService.state(start: false))
         } catch {
             print("Daily trivia load failed: \(error)")
+            quiz = nil
             errorMessage = "Couldn't load today's quiz. Please try again."
         }
     }
 
-    private func choose(_ option: Int) async {
-        guard let current = quiz, !isSubmitting else { return }
-        answers.append(option)
-        guard answers.count == current.questions.count else { return }
-
-        isSubmitting = true
+    private func start() async {
+        guard !isBusy else { return }
+        isBusy = true
         errorMessage = nil
-        defer { isSubmitting = false }
+        defer { isBusy = false }
         do {
-            let result = try await TriviaService.submit(quizDate: current.quizDate, answers: answers)
-            var updated = current
-            for i in updated.questions.indices where i < result.correct.count {
-                updated.questions[i].correctIndex = result.correct[i]
-            }
-            updated.attempt = TriviaAttempt(answers: result.answers, score: result.score, total: result.total)
-            quiz = updated
-            justFinished = true
-            finishedOnDay = TriviaService.irishToday()
-        } catch is TriviaService.AlreadyPlayedError {
-            await load()
+            apply(try await TriviaService.state(start: true))
         } catch {
-            answers.removeLast()
-            errorMessage = "Couldn't submit your answers. Check your connection and try again."
+            errorMessage = "Couldn't start the quiz. Check your connection and try again."
+        }
+    }
+
+    private func answer(_ choice: Int) async {
+        guard let current = quiz, current.isInProgress, let index = current.index, !isBusy else { return }
+        isBusy = true
+        errorMessage = nil
+        defer { isBusy = false }
+        do {
+            let next = try await TriviaService.answer(quizDate: current.quizDate, index: index, choice: choice)
+            if next.isDone {
+                justFinished = true
+                finishedOnDay = TriviaService.irishToday()
+            }
+            apply(next)
+        } catch {
+            errorMessage = "Couldn't send your answer. Check your connection and try again."
         }
     }
 }

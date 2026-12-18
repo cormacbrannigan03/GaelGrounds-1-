@@ -5832,6 +5832,11 @@ export type Database = {
         Args: { geom: unknown; move: number; wrap: number }
         Returns: unknown
       }
+      daily_trivia_state: { Args: { p_start?: boolean }; Returns: Json }
+      daily_trivia_answer: {
+        Args: { p_quiz_date: string; p_index: number; p_choice: number }
+        Returns: Json
+      }
       submit_daily_trivia: {
         Args: { p_answers: number[]; p_quiz_date: string }
         Returns: Json
